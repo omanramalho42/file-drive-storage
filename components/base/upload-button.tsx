@@ -26,7 +26,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { useState } from "react"
 import { Loader2 } from "lucide-react"
-import { Doc } from "@/convex/_generated/dataModel"
+import { getFileFormat, uploadFileToStorage } from "@/lib/file-upload"
 import { toast } from "sonner"
 
 const formSchema = z.object({
@@ -65,45 +65,22 @@ export function UploadButton() {
     if (!orgId) return
 
     try {
-      const postUrl = await generateUploadUrl()
-
-      const fileType = values.file[0].type
-
-      const result = await fetch(postUrl, {
-        method: "POST",
-        headers: { "Content-Type": fileType },
-        body: values.file[0],
-      })
-
-      const { storageId } = await result.json()
-
-      const types = {
-        "image/png": "image",
-        "image/jpeg": "image",
-        "application/pdf": "pdf",
-        "text/csv": "csv",
-      } as Record<string, Doc<"files">["type"]>
-
-      console.log(
-        values.title,
-        storageId,
-        orgId,
-        types[fileType],
-        "DATA SUBMITTING"
-      )
+      const file = values.file[0]
+      const { type, contentType } = getFileFormat(file)
+      const storageId = await uploadFileToStorage(await generateUploadUrl(), file, contentType)
 
       await createFile({
         name: values.title,
         fileId: storageId,
         orgId,
-        type: types[fileType],
+        type,
       })
 
       reset()
       setIsFileDialogOpen(false)
 
       toast.success("Arquivo enviado com sucesso 🚀")
-    } catch (err) {
+    } catch {
       toast.error("Erro ao enviar arquivo")
     }
   }

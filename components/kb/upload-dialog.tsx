@@ -9,29 +9,16 @@ import {
 } from "@/components/ui/dialog"
 
 import { Button } from "@/components/ui/button"
-import { useEffect, useRef, useState } from "react"
-import { Upload, X, Loader2 } from "lucide-react"
+import { useRef, useState } from "react"
+import { Upload } from "lucide-react"
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
+import { getFileFormat, uploadFileToStorage } from "@/lib/file-upload"
+import { toast } from "sonner"
 
 import { useMutation } from "convex/react"
 import { api } from "@/convex/_generated/api"
 import { useOrganization, useUser } from "@clerk/nextjs"
-
-type FileType = "image" | "csv" | "pdf" | "text" | "video" | "doc"
-
-function detectType(file: File): FileType {
-  const t = file.type
-
-  if (t.startsWith("image/")) return "image"
-  if (t.startsWith("video/")) return "video"
-  if (t === "text/csv" || file.name.endsWith(".csv")) return "csv"
-  if (t === "application/pdf") return "pdf"
-  if (t.startsWith("text/")) return "text"
-  if (file.name.match(/\.(doc|docx)$/i)) return "doc"
-
-  return "text"
-}
 
 interface Props {
   open: boolean
@@ -42,8 +29,7 @@ interface Props {
 interface QueuedFile {
   id: string
   file: File
-  progress: number
-  done: boolean
+  status: "uploading" | "done" | "failed"
 }
 
 export function UploadDialog({ open, onOpenChange, folderId }: Props) {
@@ -60,64 +46,63 @@ export function UploadDialog({ open, onOpenChange, folderId }: Props) {
 
   const orgId = organization?.id ?? user?.id
 
-  useEffect(() => {
-    if (!open) setQueue([])
-  }, [open])
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setQueue([])
+      setDragOver(false)
+    }
+    onOpenChange(nextOpen)
+  }
 
-  const uploadFile = async (q: QueuedFile) => {
+  const uploadFile = async (q: QueuedFile, targetOrgId: string) => {
+    let status: QueuedFile["status"] = "done"
     try {
-      const url = await generateUploadUrl()
-      const result = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": q.file.type },
-        body: q.file,
-      })
-      const { storageId } = await result.json()
+      const { type, contentType } = getFileFormat(q.file)
+      const storageId = await uploadFileToStorage(await generateUploadUrl(), q.file, contentType)
 
       await createFile({
         name: q.file.name,
         fileId: storageId,
-        orgId: orgId!,
-        type: detectType(q.file),
+        orgId: targetOrgId,
+        type,
         folderId,
         sizeKb: Math.round(q.file.size / 1024),
       })
-
-      setQueue((prev) =>
-        prev.map((item) =>
-          item.id === q.id ? { ...item, progress: 100, done: true } : item
-        )
-      )
     } catch (err) {
+      status = "failed"
       console.error("Erro no upload:", err)
     }
+    setQueue((prev) => prev.map((item) => item.id === q.id ? { ...item, status } : item))
   }
   
-  const addFiles = async (files: FileList | File[]) => {
+  const addFiles = (files: FileList) => {
+    if (!orgId) {
+      toast.error("Aguarde o carregamento da sua conta para enviar arquivos.")
+      return
+    }
     const arr = Array.from(files)
     
     for (const file of arr) {
       const q: QueuedFile = {
         id: `${file.name}-${Date.now()}-${Math.random()}`,
         file,
-        progress: 0,
-        done: false,
+        status: "uploading",
       }
       
       setQueue((prev) => [...prev, q])
-      uploadFile(q) 
+      void uploadFile(q, orgId)
     }
   }
 
-  const allDone = queue.length > 0 && queue.every((q) => q.done)
+  const hasUploadsPending = queue.some((q) => q.status === "uploading")
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Adicionar arquivos</DialogTitle>
           <DialogDescription>
-            Suporta imagens, vídeos, textos, CSV e PDF.
+            Envie arquivos como DRAWIO, PDF, MP4, TXT, PNG, JPEG, SVG, HTML, JS e CSS.
           </DialogDescription>
         </DialogHeader>
 
@@ -150,7 +135,10 @@ export function UploadDialog({ open, onOpenChange, folderId }: Props) {
             type="file"
             multiple
             className="hidden"
-            onChange={(e) => addFiles(e.target.files!)}
+            onChange={(e) => {
+              if (e.target.files?.length) addFiles(e.target.files)
+              e.target.value = ""
+            }}
           />
         </div>
 
@@ -159,15 +147,17 @@ export function UploadDialog({ open, onOpenChange, folderId }: Props) {
           <div key={q.id} className="mt-2">
             <div className="flex justify-between text-sm">
               <span>{q.file.name}</span>
-              <span>{q.done ? "✅" : "..."}</span>
+              <span role="status">
+                {q.status === "done" ? "Enviado" : q.status === "failed" ? "Falha no envio" : "Enviando…"}
+              </span>
             </div>
-            <Progress value={q.progress} />
+            {q.status !== "failed" && <Progress value={q.status === "done" ? 100 : null} />}
           </div>
         ))}
 
         <div className="flex justify-end mt-4">
-          <Button onClick={() => onOpenChange(false)}>
-            {allDone ? "Fechar" : "Cancelar"}
+          <Button onClick={() => handleOpenChange(false)}>
+            {hasUploadsPending ? "Fechar enquanto envia" : "Fechar"}
           </Button>
         </div>
       </DialogContent>
