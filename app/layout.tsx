@@ -25,8 +25,7 @@ export const metadata: Metadata = {
   title: "Gerencie seus aqruivos",
   description: "Gerencie seus arquivos da melhor forma",
   icons: {
-    icon: "/logo2.png",
-    apple: "/logo2.png",
+    apple: { url: "/file-drive-icon-192.png", sizes: "192x192", type: "image/png" },
   },
 };
 
