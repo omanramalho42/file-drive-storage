@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { useQuery } from "convex/react"
 import { api } from "@/convex/_generated/api"
 import { useOrganization, useUser } from "@clerk/nextjs"
+import { useSelectedFolder } from "./selected-folder-context"
 
 export function KnowledgeSidebar() {
   const { organization } = useOrganization()
@@ -29,7 +30,18 @@ export function KnowledgeSidebar() {
   const files =
     useQuery(api.files.getFiles, orgId ? { orgId } : "skip") || []
 
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null)
+  // Pasta aberta na visualização principal (compartilhada com o MainContent)
+  const { selectedFolderId: openFolderId, setSelectedFolderId: openFolder } =
+    useSelectedFolder()
+  // Pasta destacada na sidebar (clique simples)
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(openFolderId)
+
+  // Mantém o destaque da sidebar em sincronia quando a pasta é trocada pela visualização principal
+  const [prevOpenFolderId, setPrevOpenFolderId] = useState(openFolderId)
+  if (prevOpenFolderId !== openFolderId) {
+    setPrevOpenFolderId(openFolderId)
+    setSelectedFolderId(openFolderId)
+  }
   const [searchQuery, setSearchQuery] = useState("")
   const [createOpen, setCreateOpen] = useState(false)
 
@@ -167,6 +179,10 @@ export function KnowledgeSidebar() {
                   fileCounts={fileCounts}
                   selectedId={selectedFolderId}
                   onSelect={setSelectedFolderId}
+                  onOpen={(id) => {
+                    setSelectedFolderId(id)
+                    openFolder(id)
+                  }}
                 />
               </div>
             </TabsContent>
