@@ -11,6 +11,7 @@ interface FolderTreeProps {
   fileCounts: Record<string, number>
   selectedId: string | null
   onSelect: (id: string) => void
+  onOpen?: (id: string) => void
 }
 
 interface TreeNode {
@@ -37,6 +38,7 @@ function TreeRow({
   depth,
   selectedId,
   onSelect,
+  onOpen,
   fileCounts,
   expanded,
   onToggle,
@@ -45,6 +47,7 @@ function TreeRow({
   depth: number
   selectedId: string | null
   onSelect: (id: string) => void
+  onOpen?: (id: string) => void
   fileCounts: Record<string, number>
   expanded: Set<string>
   onToggle: (id: string) => void
@@ -63,8 +66,9 @@ function TreeRow({
             onSelect(node.folder.id);
             if (hasChildren) onToggle(node.folder.id);
           }}
+          onDoubleClick={() => onOpen?.(node.folder.id)}
           className={cn(
-            "flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+            "flex flex-1 select-none items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
             isSelected ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
           )}
           style={{ paddingLeft: `${depth * 16 + 8}px` }}
@@ -100,6 +104,7 @@ function TreeRow({
               depth={depth + 1}
               selectedId={selectedId}
               onSelect={onSelect}
+              onOpen={onOpen}
               fileCounts={fileCounts}
               expanded={expanded}
               onToggle={onToggle}
@@ -111,7 +116,7 @@ function TreeRow({
   )
 }
 
-export function FolderTree({ folders, fileCounts, selectedId, onSelect }: FolderTreeProps) {
+export function FolderTree({ folders, fileCounts, selectedId, onSelect, onOpen }: FolderTreeProps) {
   const tree = useMemo(() => buildTree(folders), [folders])
   // Auto-expand selected ancestors
   const initiallyExpanded = useMemo(() => {
@@ -143,6 +148,7 @@ export function FolderTree({ folders, fileCounts, selectedId, onSelect }: Folder
           depth={0}
           selectedId={selectedId}
           onSelect={onSelect}
+          onOpen={onOpen}
           fileCounts={fileCounts}
           expanded={expanded}
           onToggle={onToggle}

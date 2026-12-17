@@ -32,6 +32,7 @@ import { FileCard } from "../base/file-card"
 import { useRouter } from "next/navigation"
 import { createDoc } from "@/convex/docs"
 import { Id } from "@/convex/_generated/dataModel"
+import { useSelectedFolder } from "./selected-folder-context"
 
 export function MainContent() {
   const { organization } = useOrganization()
@@ -42,7 +43,7 @@ export function MainContent() {
   // 🔥 DADOS DO CONVEX
   const folders = useQuery(api.folders.getFolders, orgId ? { orgId } : "skip") || []
 
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null)
+  const { selectedFolderId, setSelectedFolderId } = useSelectedFolder()
   const [searchQuery, setSearchQuery] = useState("")
 
   const files =
