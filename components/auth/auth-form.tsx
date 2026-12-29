@@ -171,7 +171,12 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl, googleReturn = fals
               <>
               <Button type="button" variant="outline" className="h-11 w-full" disabled={busy || !isLoaded}
                 onClick={() => void run(async () => {
-                  check(await signIn.sso({ strategy: "oauth_google", redirectCallbackUrl: "/entrar/google", redirectUrl: "/entrar?google=1" }))
+                  const callback = new URL("/entrar/google", window.location.origin).href
+                  check(await signIn.sso({ strategy: "oauth_google", redirectCallbackUrl: callback, redirectUrl: callback }))
+                  const destination = signIn.firstFactorVerification?.externalVerificationRedirectURL
+                  if (destination) window.location.assign(destination.toString())
+                  else if (signIn.status === "complete") await finishSignIn()
+                  else throw new AuthFeedback("O Google não abriu a página de entrada. Tente novamente ou use o código por e-mail.")
                 })}>Continuar com Google</Button>
               <div className="grid grid-cols-2 gap-1 rounded-xl border bg-muted p-1" role="group" aria-label="Método de entrada">
                 {([{ value: "password", label: "Senha", icon: KeyRound }, { value: "email", label: "Código por e-mail", icon: Mail }] as const)
