@@ -1,11 +1,12 @@
 "use client"
 
 import { useReverification, useUser } from "@clerk/nextjs"
+import { isReverificationCancelledError } from "@clerk/nextjs/errors"
 import { useMutation, useQuery } from "convex/react"
 import { ConvexError } from "convex/values"
-import { FileText, LockKeyhole, UserRound } from "lucide-react"
+import { ArrowLeft, FileText, Link2, LockKeyhole, UserRound } from "lucide-react"
 import Link from "next/link"
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 import { api } from "@/convex/_generated/api"
 import { Button } from "@/components/ui/button"
@@ -13,13 +14,24 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { SharedLinks } from "./shared-links"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { PasswordInput } from "./access-inputs"
+import { AccountVerification, type VerificationRequest } from "./account-verification"
+import { SettingsSectionBoundary } from "./settings-section-boundary"
 
 export function AccountSettings() {
   const { user, isLoaded } = useUser()
-  const canEditTerms = useQuery(api.terms.canEdit, user ? {} : "skip")
+  const [verification, setVerification] = useState<VerificationRequest | null>(null)
   const updatePassword = useReverification((params: { currentPassword: string; newPassword: string }) =>
-    user?.updatePassword({ ...params, signOutOfOtherSessions: true }))
+    user?.updatePassword({ ...params, signOutOfOtherSessions: true }), {
+    onNeedsReverification: setVerification,
+  })
   const [busy, setBusy] = useState("")
+
+  useEffect(() => {
+    if (!isLoaded || !user?.id || !window.location.hash) return
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" })
+  }, [isLoaded, user?.id])
 
   async function updateProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -53,23 +65,50 @@ export function AccountSettings() {
       form.reset()
       toast.success("Senha atualizada.")
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível atualizar a senha.")
+      if (!isReverificationCancelledError(err)) {
+        toast.error(err instanceof Error ? err.message : "Não foi possível atualizar a senha.")
+      }
     } finally {
       setBusy("")
     }
   }
 
   if (!isLoaded || !user) return <p role="status" className="p-4 text-sm text-muted-foreground">Carregando conta…</p>
+  const links = [
+    { href: "#perfil", label: "Perfil", icon: UserRound },
+    ...(user.passwordEnabled ? [{ href: "#seguranca", label: "Segurança", icon: LockKeyhole }] : []),
+    { href: "#compartilhamentos", label: "Links compartilhados", icon: Link2 },
+    { href: "#termos", label: "Termos de Serviço", icon: FileText },
+  ]
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 pb-8">
-      <div>
-        <Link href="/dashboard" className="text-sm text-muted-foreground underline-offset-4 hover:underline">Voltar para o Drive</Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Configurações da conta</h1>
-      </div>
-      <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
-        <h2 className="flex items-center gap-2 font-semibold"><UserRound className="size-4" /> Perfil</h2>
-        <p className="break-all text-sm text-muted-foreground">{user.primaryEmailAddress?.emailAddress}</p>
+    <div className="mx-auto max-w-5xl px-1 pb-10 pt-2 sm:px-4 sm:pt-4">
+      <header className="mb-6">
+        <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:underline">
+          <ArrowLeft aria-hidden="true" className="size-4" /> Voltar para o Drive
+        </Link>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Configurações da conta</h1>
+      </header>
+      <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+      <nav aria-label="Seções de configurações" className="flex flex-wrap gap-1.5 rounded-xl border bg-muted/45 p-2 md:flex-col">
+        {links.map(({ href, label, icon: Icon }) => (
+          <a key={href} href={href} className="flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-background hover:text-foreground">
+            <Icon aria-hidden="true" className="size-4 shrink-0" /> {label}
+          </a>
+        ))}
+      </nav>
+      <div className="min-w-0 space-y-5">
+      <section id="perfil" className="scroll-mt-4 space-y-4 rounded-xl border bg-card p-4 sm:p-6">
+        <div className="flex items-center gap-3">
+          <Avatar className="size-12 shrink-0 sm:size-14">
+            <AvatarImage src={user.imageUrl} alt="" />
+            <AvatarFallback><UserRound aria-hidden="true" className="size-5" /></AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <h2 className="font-semibold">Perfil</h2>
+            <p className="break-all text-sm text-muted-foreground">{user.primaryEmailAddress?.emailAddress}</p>
+          </div>
+        </div>
         <form key={user.id} onSubmit={updateProfile} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2"><Label htmlFor="profile-first">Nome</Label><Input id="profile-first" name="firstName" autoComplete="given-name" maxLength={80} defaultValue={user.firstName ?? ""} /></div>
@@ -80,23 +119,33 @@ export function AccountSettings() {
         </form>
       </section>
       {user.passwordEnabled && (
-        <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
+        <section id="seguranca" className="scroll-mt-4 space-y-4 rounded-xl border bg-card p-4 sm:p-6">
           <h2 className="flex items-center gap-2 font-semibold"><LockKeyhole className="size-4" /> Alterar senha</h2>
           <form onSubmit={changePassword} className="space-y-4">
-            <div className="space-y-2"><Label htmlFor="password-current">Senha atual</Label><Input id="password-current" name="currentPassword" type="password" autoComplete="current-password" required /></div>
-            <div className="space-y-2"><Label htmlFor="password-next">Nova senha</Label><Input id="password-next" name="newPassword" type="password" autoComplete="new-password" required /></div>
+            <div className="space-y-2"><Label htmlFor="password-current">Senha atual</Label><PasswordInput id="password-current" name="currentPassword" autoComplete="current-password" required /></div>
+            <div className="space-y-2"><Label htmlFor="password-next">Nova senha</Label><PasswordInput id="password-next" name="newPassword" autoComplete="new-password" required /></div>
             <Button variant="outline" disabled={!!busy}>{busy === "password" ? "Atualizando…" : "Atualizar senha"}</Button>
           </form>
         </section>
       )}
-      <section id="termos" className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
+      <section id="termos" className="scroll-mt-4 space-y-4 rounded-xl border bg-card p-4 sm:p-6">
         <h2 className="flex items-center gap-2 font-semibold"><FileText className="size-4" /> Termos de Serviço</h2>
         <Link href="/termos" className="inline-block text-sm underline underline-offset-4">Ver página pública dos termos</Link>
-        {canEditTerms && <TermsEditor />}
+        <SettingsSectionBoundary title="Editor dos termos"><TermsManagement /></SettingsSectionBoundary>
       </section>
-      <SharedLinks />
+      <div id="compartilhamentos" className="scroll-mt-4">
+        <SettingsSectionBoundary title="Links compartilhados"><SharedLinks /></SettingsSectionBoundary>
+      </div>
+      </div>
+      </div>
+      {verification && <AccountVerification request={verification} onClose={() => setVerification(null)} />}
     </div>
   )
+}
+
+function TermsManagement() {
+  const canEdit = useQuery(api.terms.canEdit, {})
+  return canEdit ? <TermsEditor /> : null
 }
 
 function TermsEditor() {

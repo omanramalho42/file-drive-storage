@@ -1,8 +1,8 @@
 "use client"
 
 import { useAuth, useSignIn, useSignUp } from "@clerk/nextjs"
-import Image from "next/image"
 import Link from "next/link"
+import { ArrowRight, KeyRound, Mail } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState, type FormEvent } from "react"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useQuery } from "convex/react"
 import { api } from "@/convex/_generated/api"
+import { AccessShell } from "./access-shell"
+import { PasswordInput, VerificationInput } from "./access-inputs"
 
 type Mode = "login" | "signup" | "reset"
 type Step = "email" | "code" | "password"
@@ -125,44 +127,57 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
     })
   }
 
-  const title = step === "code" ? "Digite o código" : step === "password" ? "Crie uma nova senha" : signup ? "Crie sua conta" : reset ? "Recupere sua senha" : "Entre no File Drive"
+  const title = step === "code" ? "Verifique o código" : step === "password" ? "Crie uma nova senha" : signup ? "Crie sua conta" : reset ? "Recupere sua senha" : "Entre no File Drive"
   const codeViaEmail = method !== "totp" && method !== "sms" && method !== "backup"
+  const description = step === "code"
+    ? codeViaEmail ? <>Consulte seu e-mail para encontrar o código de verificação.</>
+      : method === "sms" ? "Digite o código recebido por SMS."
+      : method === "totp" ? "Digite o código do seu aplicativo autenticador."
+      : "Digite um dos seus códigos de recuperação."
+    : step === "password" ? "Escolha a nova senha que você vai usar para entrar."
+    : reset ? "Enviaremos um código para o e-mail da sua conta."
+    : signup ? "Crie seu espaço para organizar e compartilhar arquivos."
+    : "Acesse seu espaço de arquivos."
+  const progress = signup
+    ? { current: step === "email" ? 0 : 1, labels: ["Conta", "Verificação"] }
+    : reset ? { current: step === "email" ? 0 : step === "code" ? 1 : 2, labels: ["E-mail", "Verificação", "Nova senha"] }
+    : undefined
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,var(--color-secondary),transparent_65%)] p-5">
-      <section className="w-full max-w-md space-y-6 rounded-2xl border bg-card p-6 shadow-lg sm:p-9">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold">
-          <Image src="/file-drive-icon-192.png" width={34} height={34} alt="" />
-          File Drive
-        </Link>
-        <div className="space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          <p className="text-sm text-muted-foreground">
-            {step === "code" ? codeViaEmail ? "Consulte seu e-mail para encontrar o código de verificação." : method === "sms" ? "Digite o código recebido por SMS." : method === "totp" ? "Use o código do seu aplicativo autenticador." : "Use um dos seus códigos de recuperação."
-              : step === "password" ? "Use uma senha exclusiva para sua conta."
-              : reset ? "Enviaremos um código para o e-mail da sua conta." : signup ? "Organize e acesse seus arquivos em um só lugar." : "Acesse seu espaço de arquivos."}
-          </p>
-        </div>
+    <AccessShell title={isSignedIn ? "Sua conta já está conectada" : title} description={isSignedIn ? "Abra o Drive para acessar seus arquivos." : description} step={isSignedIn ? undefined : progress}>
         {isSignedIn ? (
           <Button asChild className="w-full"><Link href="/dashboard/files">Abrir meus arquivos</Link></Button>
         ) : (
           <form onSubmit={submit} className="space-y-4">
+            {mode === "login" && step === "email" && (
+              <div className="grid grid-cols-2 gap-1 rounded-xl border bg-muted p-1" role="group" aria-label="Método de entrada">
+                {([{ value: "password", label: "Senha", icon: KeyRound }, { value: "email", label: "Código por e-mail", icon: Mail }] as const)
+                  .map(({ value, label, icon: Icon }) => (
+                    <Button key={value} type="button" variant="ghost" disabled={busy} aria-pressed={method === value}
+                      className="h-auto min-h-9 min-w-0 gap-1.5 whitespace-normal py-1.5 text-xs aria-pressed:bg-background aria-pressed:shadow-sm"
+                      onClick={() => { setError(""); setMethod(value) }}><Icon aria-hidden="true" />{label}</Button>
+                  ))}
+              </div>
+            )}
             {step === "email" && (
               <div className="space-y-2">
                 <Label htmlFor="email">E-mail</Label>
-                <Input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
+                <Input id="email" type="email" autoComplete="email" className="h-11" placeholder="voce@exemplo.com" required value={email} onChange={(event) => setEmail(event.target.value)} />
               </div>
             )}
             {(step === "password" || (step === "email" && !reset && method === "password")) && (
               <div className="space-y-2">
-                <Label htmlFor="password">{step === "password" ? "Nova senha" : "Senha"}</Label>
-                <Input id="password" name="password" type="password" autoComplete={signup || reset ? "new-password" : "current-password"} required />
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <Label htmlFor="password">{step === "password" ? "Nova senha" : "Senha"}</Label>
+                  {mode === "login" && <Link className="text-xs font-medium underline-offset-4 hover:underline" href="/recuperar-senha">Esqueci a senha</Link>}
+                </div>
+                <PasswordInput key={step} id="password" name="password" autoComplete={signup || reset ? "new-password" : "current-password"} required />
               </div>
             )}
             {step === "code" && (
               <div className="space-y-2">
                 <Label htmlFor="code">Código</Label>
-                <Input id="code" name="code" inputMode={method === "backup" ? "text" : "numeric"} autoComplete="one-time-code" required />
+                <VerificationInput id="code" name="code" numeric={method !== "backup"} required />
               </div>
             )}
             {signup && <div id="clerk-captcha" />}
@@ -174,8 +189,9 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
             ) : <p className="text-sm text-muted-foreground">{publishedTerms === undefined ? "Carregando termos…" : "O cadastro estará disponível após a publicação dos Termos de Serviço."}</p>)}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-            <Button className="w-full" disabled={busy || !isLoaded || (signup && !termsUrl)}>
+            <Button className="h-11 w-full gap-2 rounded-xl bg-[#3054bf] text-white hover:bg-[#243f9b]" disabled={busy || !isLoaded || (signup && !termsUrl)}>
               {busy ? "Aguarde…" : step === "code" ? "Verificar código" : step === "password" ? "Salvar senha" : signup ? "Criar conta" : reset || method === "email" ? "Enviar código" : "Entrar"}
+              {!busy && <ArrowRight aria-hidden="true" />}
             </Button>
             {step === "code" && (codeViaEmail || method === "sms") && (
               <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={() => void run(async () => {
@@ -183,27 +199,17 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
                 setNotice("Um novo código foi enviado.")
               })}>Reenviar código</Button>
             )}
-            {mode === "login" && step === "email" && (
-              <div className="flex flex-wrap justify-between gap-3 text-sm">
-                <button type="button" disabled={busy} className="underline underline-offset-4" onClick={() => {
-                  setError("")
-                  setMethod(method === "email" ? "password" : "email")
-                }}>{method === "email" ? "Entrar com senha" : "Entrar com código por e-mail"}</button>
-                <Link className="underline underline-offset-4" href="/recuperar-senha">Esqueci a senha</Link>
-              </div>
-            )}
           </form>
         )}
-        <div className="flex flex-wrap justify-between gap-3 border-t pt-4 text-sm">
+        {!isSignedIn && <div className="flex flex-wrap justify-between gap-3 border-t pt-4 text-sm">
           {mode !== "login" && <Link className="underline underline-offset-4" href="/entrar">Voltar ao login</Link>}
           {mode === "login" && step !== "email" && <button type="button" className="underline underline-offset-4" disabled={busy} onClick={() => void run(async () => {
             await signIn.reset()
             setStep("email")
             setMethod("password")
           })}>Voltar ao login</button>}
-          {mode === "login" && <Link className="underline underline-offset-4" href="/cadastro">Criar conta</Link>}
-        </div>
-      </section>
-    </main>
+          {mode === "login" && <Link className="font-medium underline underline-offset-4" href="/cadastro">Criar conta</Link>}
+        </div>}
+    </AccessShell>
   )
 }

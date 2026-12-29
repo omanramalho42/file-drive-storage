@@ -1,0 +1,52 @@
+.layout {
+  display: grid;
+  min-height: 100dvh;
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), sans-serif;
+}
+
+.visual {
+  display: none;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 53% 32%, #203e88, transparent 59%), #090d1b;
+  color: #f4f6ff;
+}
+
+.art {
+  position: absolute;
+  inset: 4% 0 18%;
+  mask-image: radial-gradient(ellipse at center, #000 36%, transparent 73%);
+}
+.art img { object-fit: contain; }
+
+.visual p {
+  position: relative;
+  margin: auto auto 9% 11%;
+  font-size: clamp(2.5rem, 4.5vw, 4.5rem);
+  font-weight: 680;
+  line-height: 1.03;
+  letter-spacing: -.065em;
+}
+.visual span { color: #b8c6ff; }
+
+.content { display: grid; min-width: 0; place-items: center; padding: 28px 20px; background: var(--background); }
+.panel { display: grid; gap: 20px; width: min(100%, 415px); }
+.header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; margin-bottom: 6px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 1.03rem; font-weight: 680; letter-spacing: -.03em; }
+.brand img { border-radius: 8px; }
+.back { display: flex; align-items: center; gap: 5px; color: var(--muted-foreground); font-size: .85rem; }
+.back:hover { color: var(--foreground); }
+.heading h1 { font-size: clamp(2rem, 6vw, 2.75rem); line-height: 1.05; letter-spacing: -.055em; font-weight: 680; }
+.heading p { margin-top: 9px; color: var(--muted-foreground); font-size: .93rem; line-height: 1.55; overflow-wrap: anywhere; }
+.progress { display: flex; gap: 7px; color: var(--muted-foreground); font-size: .71rem; }
+.progress li { flex: 1; border-top: 2px solid var(--border); padding-top: 6px; }
+.progress li[aria-current="step"], .progress li[data-completed="true"] { border-color: #6789f5; }
+.progress li[aria-current="step"] { color: var(--foreground); font-weight: 650; }
+
+@media (min-width: 900px) {
+  .layout { grid-template-columns: minmax(0, .95fr) minmax(0, 1fr); }
+  .visual { display: flex; }
+  .content { padding: 44px 36px; }
+}

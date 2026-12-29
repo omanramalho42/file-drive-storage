@@ -1,8 +1,9 @@
 "use client"
 
 import { ChevronRight, Folder, FolderOpen } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import { FolderActions } from "../base/folder-actions"
+import { useFolderMenu } from "./use-folder-menu"
 import type { Doc, Id } from "@/convex/_generated/dataModel"
 import { cn } from "@/lib/utils"
 
@@ -29,22 +30,13 @@ type RowProps = Omit<TreeProps, "folders"> & {
 function TreeRow({ node, depth, selectedId, highlightedId, onSelect, onOpen, fileCounts, activePath }: RowProps) {
   const id = node.folder._id
   const [expanded, setExpanded] = useState<boolean>()
-  const [actionsOpen, setActionsOpen] = useState(false)
+  const menu = useFolderMenu((mouse) => {
+    if (mouse && onSelect) onSelect(id)
+    else onOpen(id)
+  })
   const isSelected = selectedId === id
   const onPath = activePath.has(id)
   const isExpanded = expanded ?? (depth === 0 || onPath)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const touch = useRef<{ x: number; y: number } | null>(null)
-  const pointer = useRef("")
-  const pressed = useRef(false)
-
-  function cancelHold() {
-    clearTimeout(timer.current)
-    touch.current = null
-  }
-
-  useEffect(() => () => clearTimeout(timer.current), [])
-
   return (
     <li>
       <div className={cn("flex min-w-0 items-center gap-0.5 rounded-md", isSelected && "bg-secondary",
@@ -58,44 +50,14 @@ function TreeRow({ node, depth, selectedId, highlightedId, onSelect, onOpen, fil
           </button>
         ) : <span className="w-2 shrink-0" />}
         <button type="button" aria-current={isSelected ? "location" : undefined} title={node.folder.name}
-          className="flex min-h-11 min-w-0 flex-1 touch-pan-y select-none items-center gap-2 rounded-md px-1 text-left text-sm hover:bg-accent/60"
-          onPointerDown={(event) => {
-            pressed.current = false
-            pointer.current = event.pointerType
-            if (event.pointerType !== "touch") return
-            touch.current = { x: event.clientX, y: event.clientY }
-            timer.current = setTimeout(() => {
-              pressed.current = true
-              setActionsOpen(true)
-            }, 500)
-          }}
-          onPointerMove={(event) => {
-            const start = touch.current
-            if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancelHold()
-          }}
-          onPointerUp={cancelHold}
-          onPointerCancel={cancelHold}
-          onPointerLeave={cancelHold}
-          onContextMenu={(event) => {
-            event.preventDefault()
-            cancelHold()
-            pressed.current = true
-            setActionsOpen(true)
-          }}
-          onClick={(event) => {
-            if (pressed.current && event.detail > 0) {
-              pressed.current = false
-              return
-            }
-            if (onSelect && event.detail > 0 && pointer.current === "mouse") onSelect(id)
-            else onOpen(id)
-          }}
+          className="flex min-h-11 min-w-0 flex-1 touch-pan-y select-none items-center gap-2 rounded-md px-1 text-left text-sm [-webkit-touch-callout:none] hover:bg-accent/60"
+          {...menu.trigger}
           onDoubleClick={() => onOpen(id)}>
           {isSelected ? <FolderOpen className="size-4 shrink-0" /> : <Folder className="size-4 shrink-0 text-muted-foreground" />}
           <span className="min-w-0 flex-1 truncate">{node.folder.name}</span>
           <span className="text-xs tabular-nums text-muted-foreground">{fileCounts[id] ?? 0}</span>
         </button>
-        <FolderActions folder={node.folder} open={actionsOpen} onOpenChange={setActionsOpen} />
+        <FolderActions folder={node.folder} open={menu.open} onOpenChange={menu.setOpen} />
       </div>
       {isExpanded && node.children.length > 0 && (
         <ul className="mt-0.5 space-y-0.5">

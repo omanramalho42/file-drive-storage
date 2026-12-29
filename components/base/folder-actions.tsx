@@ -19,6 +19,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -36,6 +37,7 @@ export function FolderActions({ folder, open, onOpenChange }: { folder: Doc<"fol
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir esta pasta?</AlertDialogTitle>
+            <AlertDialogDescription>Confirme se deseja excluir a pasta “{folder.name}”.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
@@ -68,7 +70,7 @@ export function FolderActions({ folder, open, onOpenChange }: { folder: Doc<"fol
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="text-red-600 focus:text-red-600"
-            onClick={() => setIsDeleteOpen(true)}
+            onSelect={() => setIsDeleteOpen(true)}
           >
             <TrashIcon className="w-4 h-4 mr-2" /> Excluir
           </DropdownMenuItem>

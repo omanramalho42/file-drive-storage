@@ -1,9 +1,10 @@
 import { clerkMiddleware } from '@clerk/nextjs/server'
+import { NextResponse } from 'next/server'
 
 export default clerkMiddleware(async (auth, request) => {
   if (request.nextUrl.pathname.startsWith("/dashboard/") || request.nextUrl.pathname === "/dashboard") {
     const { userId } = await auth()
-    if (!userId) return Response.redirect(new URL("/entrar", request.url))
+    if (!userId) return NextResponse.redirect(new URL("/entrar", request.url))
   }
 })
 

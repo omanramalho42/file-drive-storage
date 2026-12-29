@@ -43,7 +43,7 @@ export function SharedLinks() {
   }
 
   return (
-    <section id="compartilhamentos" className="scroll-mt-4 space-y-4 rounded-xl border bg-card p-4 sm:p-6">
+    <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
       <h2 className="flex items-center gap-2 font-semibold"><Link2 className="size-4" /> Links compartilhados</h2>
       {status === "LoadingFirstPage" && <p role="status" className="text-sm text-muted-foreground">Carregando compartilhamentos…</p>}
       {status === "Exhausted" && !results.length && <p className="text-sm text-muted-foreground">Você ainda não criou links públicos.</p>}
