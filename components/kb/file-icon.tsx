@@ -2,6 +2,7 @@ import {
   FileText,
   FileSpreadsheet,
   FileVideo,
+  AudioLines,
   FileImage,
   File as FileIcon,
   FileType,
@@ -16,6 +17,7 @@ export type FileType =
   | "pdf"
   | "text"
   | "video"
+  | "audio"
   | "doc"
 
 interface FileIconProps {
@@ -33,6 +35,11 @@ const fileConfig = {
     icon: FileVideo,
     className: "text-rose-400",
     label: "Vídeo",
+  },
+  audio: {
+    icon: AudioLines,
+    className: "text-violet-400",
+    label: "Áudio",
   },
   csv: {
     icon: FileSpreadsheet,

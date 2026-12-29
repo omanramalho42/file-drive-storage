@@ -10,6 +10,7 @@ import {
 import {
   Edit2Icon,
   FileIcon,
+  Link2,
   MoreVertical,
   MoveIcon,
   StarHalf,
@@ -34,6 +35,7 @@ import { api } from "@/convex/_generated/api"
 import { toast } from "sonner"
 import { RenameFileDialog } from "./rename-file-dialog"
 import { MoveFileDialog } from "../kb/move-file-dialog"
+import { ShareDialog } from "./share-dialog"
 
 export function FileCardActions({
   file,
@@ -48,6 +50,7 @@ export function FileCardActions({
   const me = useQuery(api.users.getMe)
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const { membership } = useOrganization()
   const isOwner = file.userId === me?._id
   const isAdmin = membership?.role === "org:admin"
@@ -55,6 +58,7 @@ export function FileCardActions({
   const canDelete = isOwner || isAdmin
   return (
     <>
+      {shareOpen && <ShareDialog fileIds={[file._id]} onClose={() => setShareOpen(false)} />}
       <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -85,6 +89,11 @@ export function FileCardActions({
           <Button variant="ghost" size="icon" className="size-9" aria-label={`Ações de ${file.name}`}><MoreVertical /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent>
+          {canDelete && !file.shouldDelete && (
+            <DropdownMenuItem onSelect={() => setShareOpen(true)}>
+              <Link2 /> Compartilhar link
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onClick={() => {
               if (!file.url) return

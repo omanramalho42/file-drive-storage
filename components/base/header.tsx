@@ -1,13 +1,8 @@
 "use client"
 
 import React from "react"
+import { AccountMenu } from "@/components/auth/account-menu"
 import Link from "next/link"
-import {
-
-
-  SignOutButton,
-  UserButton,
-} from "@clerk/nextjs"
 import { OrganizationMenu } from "../kb/organization-menu"
 import { Button } from "../ui/button"
 import { Authenticated, Unauthenticated } from "convex/react"
@@ -42,11 +37,12 @@ const Header: React.FC = () => {
             )}
           </button>
 
-          {/* Clerk */}
-          <div className="flex items-center gap-2">
-            <Authenticated><OrganizationMenu /></Authenticated>
-            <UserButton />
-          </div>
+          <Authenticated>
+            <div className="flex items-center gap-2">
+              <OrganizationMenu />
+              <AccountMenu />
+            </div>
+          </Authenticated>
 
           {/* Auth */}
           <Unauthenticated>
@@ -54,12 +50,6 @@ const Header: React.FC = () => {
               <Link href="/entrar">Entrar</Link>
             </Button>
           </Unauthenticated>
-
-          <Authenticated>
-            <SignOutButton>
-              <Button variant="outline">Sair</Button>
-            </SignOutButton>
-          </Authenticated>
         </div>
       </div>
     </header>

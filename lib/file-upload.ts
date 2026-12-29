@@ -7,6 +7,13 @@ const formats = new Map<string, FileFormat>([
   [".drawio", { type: "doc", contentType: "application/octet-stream" }],
   [".pdf", { type: "pdf", contentType: "application/pdf" }],
   [".mp4", { type: "video", contentType: "video/mp4" }],
+  [".mp3", { type: "audio", contentType: "audio/mpeg" }],
+  [".m4a", { type: "audio", contentType: "audio/mp4" }],
+  [".aac", { type: "audio", contentType: "audio/aac" }],
+  [".wav", { type: "audio", contentType: "audio/wav" }],
+  [".flac", { type: "audio", contentType: "audio/flac" }],
+  [".ogg", { type: "audio", contentType: "audio/ogg" }],
+  [".opus", { type: "audio", contentType: "audio/ogg" }],
   [".txt", { type: "text", contentType: "text/plain" }],
   [".png", { type: "image", contentType: "image/png" }],
   [".jpg", { type: "image", contentType: "image/jpeg" }],
@@ -32,6 +39,7 @@ export function getFileFormat(file: Pick<File, "name" | "type">): FileFormat {
   const mime = file.type.toLowerCase()
   if (mime.startsWith("image/")) return { type: "image", contentType: mime }
   if (mime.startsWith("video/")) return { type: "video", contentType: mime }
+  if (mime.startsWith("audio/")) return { type: "audio", contentType: mime }
   if (mime === "application/pdf") return { type: "pdf", contentType: mime }
   if (mime === "text/csv") return { type: "csv", contentType: mime }
   if (mime === "text/plain") return { type: "text", contentType: mime }

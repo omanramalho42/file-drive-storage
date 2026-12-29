@@ -5,7 +5,8 @@ import { api } from "@/convex/_generated/api"
 import { UploadButton } from "@/components/base/upload-button"
 import { FileCard } from "@/components/base/file-card"
 import Image from "next/image"
-import { GridIcon, Loader2, RowsIcon } from "lucide-react"
+import { ChevronLeft, ChevronRight, GridIcon, Loader2, RowsIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { SearchBar } from "@/components/base/search-bar"
 import { useState } from "react"
 import { DataTable } from "@/components/base/file-table"
@@ -18,8 +19,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Doc } from "@/convex/_generated/dataModel"
+import type { Doc, Id } from "@/convex/_generated/dataModel"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ShareButton } from "./share-dialog"
 
 function Placeholder() {
   return (
@@ -49,6 +52,8 @@ export function FileBrowser({
   const user = useUser();
   const [query, setQuery] = useState("");
   const [type, setType] = useState<Doc<"files">["type"] | "all">("all");
+  const [pagination, setPagination] = useState({ scope: "", page: 1 })
+  const [selection, setSelection] = useState<{ orgId: string | undefined; ids: Id<"files">[] } | null>(null)
 
   let orgId: string | undefined = undefined;
   if (organization.isLoaded && user.isLoaded) {
@@ -73,13 +78,33 @@ export function FileBrowser({
       : "skip"
   );
   const isLoading = files === undefined;
+  const selecting = !deletedOnly && selection !== null && selection.orgId === orgId
+  const selectedIds = selecting ? selection.ids : []
 
+  function selectFile(id: Id<"files">, checked: boolean) {
+    setSelection({ orgId, ids: checked ? [...new Set([...selectedIds, id])] : selectedIds.filter((item) => item !== id) })
+  }
+
+  const viewColumns: typeof columns = selecting ? [{
+    id: "share-selection",
+    header: "Selecionar",
+    cell: ({ row }) => (
+      <Checkbox aria-label={`Selecionar ${row.original.name}`} checked={selectedIds.includes(row.original._id)}
+        onCheckedChange={(checked) => selectFile(row.original._id, checked === true)} />
+    ),
+  }, ...columns] : columns
+
+  const scope = JSON.stringify([orgId, query, type, favoritesOnly, deletedOnly])
+  const total = files?.length ?? 0
+  const pageSize = 12
+  const pages = Math.max(1, Math.ceil(total / pageSize))
+  const page = Math.min(pagination.scope === scope ? pagination.page : 1, pages)
+  const start = (page - 1) * pageSize
+  const favoriteIds = new Set(favorites?.map((favorite) => favorite.fileId))
   const modifiedFiles =
-    files?.map((file) => ({
+    files?.slice(start, start + pageSize).map((file) => ({
       ...file,
-      isFavorited: (favorites ?? []).some(
-        (favorite) => favorite.fileId === file.id
-      ),
+      isFavorited: favoriteIds.has(file.id),
     })) ?? [];
 
   return (
@@ -91,7 +116,19 @@ export function FileBrowser({
           <UploadButton />
         </div>
 
-        <SearchBar query={query} setQuery={setQuery} />
+        <SearchBar query={query} setQuery={(next) => {
+          setQuery(next)
+          setPagination({ scope: "", page: 1 })
+        }} />
+        {!deletedOnly && (!!files?.length || selecting) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="outline" aria-pressed={selecting}
+              onClick={() => setSelection(selecting ? null : { orgId, ids: [] })}>
+              {selecting ? "Cancelar seleção" : "Selecionar para compartilhar"}
+            </Button>
+            {selecting && selectedIds.length > 0 && <ShareButton fileIds={selectedIds} />}
+          </div>
+        )}
       </div>
 
       <Tabs defaultValue="grid">
@@ -112,6 +149,7 @@ export function FileBrowser({
               value={type}
               onValueChange={(newType) => {
                 setType(newType as typeof type);
+                setPagination({ scope: "", page: 1 })
               }}
             >
               <SelectTrigger id="type-select" className="w-45">
@@ -120,6 +158,7 @@ export function FileBrowser({
               <SelectContent>
                 <SelectItem value="all">Todos</SelectItem>
                 <SelectItem value="image">Imagem</SelectItem>
+                <SelectItem value="audio">Áudio</SelectItem>
                 <SelectItem value="csv">CSV</SelectItem>
                 <SelectItem value="pdf">PDF</SelectItem>
               </SelectContent>
@@ -138,22 +177,40 @@ export function FileBrowser({
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3">
             {modifiedFiles?.map((file) => {
               return (
-                <FileCard
-                  key={file.id}
-                  file={file}
-                />
+                <div key={file.id} className="min-w-0 space-y-2">
+                  {selecting && (
+                    <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2 text-xs">
+                      <Checkbox aria-label={`Selecionar ${file.name}`} checked={selectedIds.includes(file._id)}
+                        onCheckedChange={(checked) => selectFile(file._id, checked === true)} />
+                      <span>{selectedIds.includes(file._id) ? "Selecionado" : "Selecionar"}</span>
+                    </label>
+                  )}
+                  <FileCard file={file} />
+                </div>
               );
             })}
           </div>
         </TabsContent>
         <TabsContent value="table">
           <DataTable
-            columns={columns}
+            columns={viewColumns}
             data={modifiedFiles}
           />
         </TabsContent>
       </Tabs>
 
+      {pages > 1 && (
+        <nav aria-label="Paginação dos arquivos" className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          <p role="status" className="text-sm text-muted-foreground">Arquivos {start + 1}–{Math.min(start + pageSize, total)} de {total}</p>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="icon" aria-label="Página anterior" disabled={page === 1}
+              onClick={() => setPagination({ scope, page: page - 1 })}><ChevronLeft /></Button>
+            <span className="px-2 text-sm tabular-nums">{page} / {pages}</span>
+            <Button variant="outline" size="icon" aria-label="Próxima página" disabled={page === pages}
+              onClick={() => setPagination({ scope, page: page + 1 })}><ChevronRight /></Button>
+          </div>
+        </nav>
+      )}
       {files?.length === 0 && <Placeholder />}
     </div>
   );

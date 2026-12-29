@@ -4,6 +4,10 @@ export const maxBatchFiles = 20
 
 export const organizeRequest = z.object({
   instruction: z.string().trim().min(1).max(1500),
+  context: z.array(z.object({
+    instruction: z.string().max(1500),
+    clarification: z.string().max(500),
+  })).max(4).optional(),
   files: z.array(z.object({
     name: z.string().min(1).max(255),
     type: z.string().max(20),

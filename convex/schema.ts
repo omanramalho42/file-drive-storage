@@ -7,12 +7,24 @@ export const fileTypes = v.union(
   v.literal("pdf"),
   v.literal("text"),
   v.literal("video"),
+  v.literal("audio"),
   v.literal("doc")
 )
 
 export const roles = v.union(v.literal("admin"), v.literal("member"))
 
 export default defineSchema({
+  serviceTerms: defineTable({ version: v.number(), content: v.string() }).index("by_version", ["version"]),
+  fileShares: defineTable({
+    token: v.string(),
+    creatorId: v.id("users"),
+    orgId: v.string(),
+    fileIds: v.array(v.id("files")),
+    zip: v.boolean(),
+    expiresAt: v.number(),
+    downloads: v.number(),
+    revokedAt: v.optional(v.number()),
+  }).index("by_token", ["token"]).index("by_creatorId_and_expiresAt", ["creatorId", "expiresAt"]),
   files: defineTable({
     name: v.string(),
     type: fileTypes,

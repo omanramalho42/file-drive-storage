@@ -19,6 +19,7 @@ import { api } from "@/convex/_generated/api";
 import { Checkbox } from "../ui/checkbox";
 import { toast } from "sonner";
 import { MoveFilesDialog } from "./move-files-dialog"; // Importe seu novo dialog
+import { ShareButton } from "@/components/base/share-dialog";
 
 interface Props {
   files: FunctionReturnType<typeof api.files.getFiles>;
@@ -58,6 +59,7 @@ export function FilesTable({ files, onMove }: Props) {
       {visibleIds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 px-3 py-3 bg-secondary/30 border-b border-border">
           <span className="text-sm font-medium mr-2">{visibleIds.length} selecionados</span>
+          <ShareButton fileIds={visibleIds} />
           
           <Button variant="outline" size="sm" onClick={() => setIsMoveOpen(true)}>
             <Move className="w-4 h-4 mr-2" /> Mover

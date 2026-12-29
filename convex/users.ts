@@ -64,8 +64,20 @@ export const addOrgIdToUser = internalMutation({
     const user = await getUser(ctx, args.tokenIdentifier)
 
     await ctx.db.patch(user._id, {
-      orgIds: [...user.orgIds, { orgId: args.orgId, role: args.role }],
+      orgIds: [...user.orgIds.filter(({ orgId }) => orgId !== args.orgId), { orgId: args.orgId, role: args.role }],
     })
+  },
+})
+
+export const removeOrgFromUser = internalMutation({
+  args: { tokenIdentifier: v.string(), orgId: v.string() },
+  async handler(ctx, args) {
+    const user = await ctx.db.query("users")
+      .withIndex("by_tokenIdentifier", (q) => q.eq("tokenIdentifier", args.tokenIdentifier))
+      .first()
+    if (user) {
+      await ctx.db.patch(user._id, { orgIds: user.orgIds.filter(({ orgId }) => orgId !== args.orgId) })
+    }
   },
 })
 

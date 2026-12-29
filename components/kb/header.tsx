@@ -2,7 +2,7 @@
 "use client";
 
 import { Menu, Moon, Sun } from "lucide-react";
-import { UserButton } from "@clerk/nextjs";
+import { AccountMenu } from "@/components/auth/account-menu";
 import Link from "next/link";
 import { OrganizationMenu } from "./organization-menu";
 import { OrganizeDialog } from "./organize-dialog";
@@ -40,7 +40,7 @@ export function Header() {
 
         <Authenticated>
           <OrganizeDialog />
-          <UserButton />
+          <AccountMenu />
         </Authenticated>
         
         <Unauthenticated>

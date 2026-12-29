@@ -102,7 +102,7 @@ export function UploadDialog({ open, onOpenChange, folderId }: Props) {
         <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>Adicionar arquivos</DialogTitle>
           <DialogDescription>
-            Envie arquivos como DRAWIO, PDF, MP4, TXT, PNG, JPEG, SVG, HTML, JS e CSS.
+            Envie imagens, vídeos, áudios ou documentos como PDF e DRAWIO.
           </DialogDescription>
         </DialogHeader>
 

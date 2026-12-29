@@ -8,6 +8,8 @@ import { useState, type FormEvent } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useQuery } from "convex/react"
+import { api } from "@/convex/_generated/api"
 
 type Mode = "login" | "signup" | "reset"
 type Step = "email" | "code" | "password"
@@ -17,7 +19,7 @@ function check(result: { error: { message?: string; longMessage?: string } | nul
   if (result.error) throw new Error(result.error.longMessage || result.error.message || "Não foi possível continuar.")
 }
 
-export function AuthForm({ mode, termsUrl }: { mode: Mode; termsUrl?: string }) {
+export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; termsUrl?: string }) {
   const { signIn } = useSignIn()
   const { signUp } = useSignUp()
   const { isLoaded, isSignedIn } = useAuth()
@@ -29,6 +31,8 @@ export function AuthForm({ mode, termsUrl }: { mode: Mode; termsUrl?: string }) 
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const signup = mode === "signup"
+  const publishedTerms = useQuery(api.terms.published, signup ? {} : "skip")
+  const termsUrl = publishedTerms ? `/termos?versao=${publishedTerms.version}` : externalTermsUrl
   const reset = mode === "reset"
 
   async function run(task: () => Promise<void>) {
@@ -164,10 +168,10 @@ export function AuthForm({ mode, termsUrl }: { mode: Mode; termsUrl?: string }) 
             {signup && <div id="clerk-captcha" />}
             {signup && step === "email" && (termsUrl ? (
               <div className="flex items-start gap-2 text-sm">
-                <input id="terms" name="terms" type="checkbox" required className="mt-1 size-4 shrink-0 accent-primary" />
+                <input key={termsUrl} id="terms" name="terms" type="checkbox" required className="mt-1 size-4 shrink-0 accent-primary" />
                 <label htmlFor="terms">Li e aceito os <a href={termsUrl} target="_blank" rel="noreferrer" className="underline">Termos de Serviço</a>.</label>
               </div>
-            ) : <p className="text-sm text-muted-foreground">O cadastro está indisponível até que o link dos Termos de Serviço seja configurado.</p>)}
+            ) : <p className="text-sm text-muted-foreground">{publishedTerms === undefined ? "Carregando termos…" : "O cadastro estará disponível após a publicação dos Termos de Serviço."}</p>)}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
             <Button className="w-full" disabled={busy || !isLoaded || (signup && !termsUrl)}>
