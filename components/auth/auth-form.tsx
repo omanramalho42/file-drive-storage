@@ -1,6 +1,7 @@
 "use client"
 
 import { useAuth, useSignIn, useSignUp } from "@clerk/nextjs"
+import { useSignIn as useRedirectSignIn } from "@clerk/nextjs/legacy"
 import Link from "next/link"
 import { ArrowRight, KeyRound, Mail } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -20,6 +21,7 @@ type Method = "password" | "email" | "device" | "totp" | "sms" | "backup"
 
 export function AuthForm({ mode, termsUrl: externalTermsUrl, googleReturn = false }: { mode: Mode; termsUrl?: string; googleReturn?: boolean }) {
   const { signIn } = useSignIn()
+  const { signIn: redirectSignIn } = useRedirectSignIn()
   const { signUp } = useSignUp()
   const { isLoaded, isSignedIn } = useAuth()
   const router = useRouter()
@@ -169,14 +171,13 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl, googleReturn = fals
           <form onSubmit={submit} className="space-y-4">
             {mode === "login" && step === "email" && (
               <>
-              <Button type="button" variant="outline" className="h-11 w-full" disabled={busy || !isLoaded}
+              <Button type="button" variant="outline" className="h-11 w-full" disabled={busy || !redirectSignIn}
                 onClick={() => void run(async () => {
                   const callback = new URL("/entrar/google", window.location.origin).href
-                  check(await signIn.sso({ strategy: "oauth_google", redirectCallbackUrl: callback, redirectUrl: callback }))
-                  const destination = signIn.firstFactorVerification?.externalVerificationRedirectURL
-                  if (destination) window.location.assign(destination.toString())
-                  else if (signIn.status === "complete") await finishSignIn()
-                  else throw new AuthFeedback("O Google não abriu a página de entrada. Tente novamente ou use o código por e-mail.")
+                  if (!redirectSignIn) return
+                  await redirectSignIn.authenticateWithRedirect({
+                    strategy: "oauth_google", redirectUrl: callback, redirectUrlComplete: callback,
+                  })
                 })}>Continuar com Google</Button>
               <div className="grid grid-cols-2 gap-1 rounded-xl border bg-muted p-1" role="group" aria-label="Método de entrada">
                 {([{ value: "password", label: "Senha", icon: KeyRound }, { value: "email", label: "Código por e-mail", icon: Mail }] as const)
