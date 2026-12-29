@@ -1,35 +1,33 @@
 "use client"
 
 import { useState } from "react"
+import { usePathname } from "next/navigation"
 import { IconSidebar } from "@/components/kb/icon-sidebar"
 import { Header } from "@/components/kb/header"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false)
+  const isFolderBrowser = usePathname() === "/dashboard"
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-background">
-      {/* SIDEBARS (Mantém sua lógica atual) */}
-      <aside className="hidden md:flex w-14 border-r border-border">
+      <aside className="hidden w-14 shrink-0 border-r md:flex">
         <IconSidebar />
       </aside>
-
-      {/* MOBILE SIDEBAR OVERLAY */}
-      {open && <div className="fixed inset-0 z-50 bg-black/40 md:hidden" onClick={() => setOpen(false)} />}
-      
-      <aside className={`fixed md:hidden z-50 h-dvh w-auto bg-background border-r transform transition-transform ${open ? "translate-x-0" : "-translate-x-full"}`}>
-        <IconSidebar />
-      </aside>
-
-      {/* CONTEÚDO PRINCIPAL */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Header integrado para Web e Mobile */}
-        <Header onMenuClick={() => setOpen(true)} />
-        
-        <main className="flex-1 overflow-y-auto p-4">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <Dialog open={open} onOpenChange={setOpen}>
+          <Header />
+          <DialogContent className="top-0 left-0 flex h-dvh max-h-dvh w-[min(88vw,19rem)] max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none bg-sidebar pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none">
+            <DialogTitle className="pr-10">File Drive</DialogTitle>
+            <DialogDescription className="sr-only">Navegação principal do Drive.</DialogDescription>
+            <IconSidebar expanded onNavigate={() => setOpen(false)} />
+          </DialogContent>
+        </Dialog>
+        <main className={isFolderBrowser ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-y-auto p-4"}>
           {children}
         </main>
       </div>
     </div>
-  );
+  )
 }

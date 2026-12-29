@@ -20,7 +20,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
+import { toast } from "sonner"
+import type { Id } from "@/convex/_generated/dataModel"
 import { FolderPlus } from "lucide-react"
 
 import { useMutation, useQuery } from "convex/react"
@@ -30,13 +32,15 @@ import { useOrganization, useUser } from "@clerk/nextjs"
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
-  defaultParentId?: string | null
+  defaultParentId?: Id<"folders"> | null
+  onCreated: (id: Id<"folders">) => void
 }
 
 export function CreateFolderDialog({
   open,
   onOpenChange,
   defaultParentId = null,
+  onCreated,
 }: Props) {
   const { organization } = useOrganization()
   const { user } = useUser()
@@ -57,29 +61,31 @@ export function CreateFolderDialog({
     defaultParentId ?? "__root__"
   )
 
-  useEffect(() => {
-    if (open) {
-      setName("")
-      setParentId(defaultParentId ?? "__root__")
-    }
-  }, [open, defaultParentId])
+  const [saving, setSaving] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!name.trim() || !orgId) return
+    if (!name.trim() || !orgId || saving) return
 
-    await createFolder({
-      name: name.trim(),
-      orgId,
-      parentId: parentId === "__root__" ? undefined : parentId,
-    })
-
-    onOpenChange(false)
+    setSaving(true)
+    try {
+      const id = await createFolder({
+        name: name.trim(),
+        orgId,
+        parentId: parentId === "__root__" ? undefined : parentId,
+      })
+      onOpenChange(false)
+      onCreated(id)
+    } catch {
+      toast.error("Não foi possível criar a pasta.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
       <DialogContent className="glass-panel border-border sm:max-w-md">
         <DialogHeader>
           <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-accent/15 text-accent">
@@ -98,11 +104,13 @@ export function CreateFolderDialog({
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-2">
           {/* Nome */}
           <div className="flex flex-col gap-2">
-            <Label className="text-xs text-muted-foreground">
+            <Label htmlFor="new-folder-name" className="text-xs text-muted-foreground">
               Nome da pasta
             </Label>
 
             <Input
+              id="new-folder-name"
+              maxLength={200}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ex: Marketing"
@@ -141,11 +149,12 @@ export function CreateFolderDialog({
               type="button"
               variant="ghost"
               onClick={() => onOpenChange(false)}
+              disabled={saving}
             >
               Cancelar
             </Button>
 
-            <Button type="submit">
+            <Button type="submit" disabled={saving || !orgId}>
               Criar pasta
             </Button>
           </DialogFooter>

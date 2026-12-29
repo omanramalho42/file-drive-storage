@@ -33,7 +33,7 @@ export async function hasAccessToOrg(
   orgId: string
 ) {
   const identity = await ctx.auth.getUserIdentity();
-  console.log(identity," identity")
+
   if (!identity) {
     return null;
   }
@@ -48,15 +48,15 @@ export async function hasAccessToOrg(
     return null;
   }
 
-  console.log(user)
+
 
   const hasAccess =
-    user.tokenIdentifier.includes(orgId) ||
+    identity.subject === orgId ||
     user.orgIds.some((item) => item.orgId === orgId)
   
-  console.log(user.tokenIdentifier, "token")
 
-  console.log(hasAccess)
+
+
 
   if (!hasAccess) {
     return null;
@@ -202,7 +202,10 @@ export const deleteFiles = mutation({
   args: { ids: v.array(v.id("files")) },
   async handler(ctx, args) {
     for (const id of args.ids) {
-      await ctx.db.delete(id);
+      const access = await hasAccessToFile(ctx, id);
+      if (!access) throw new ConvexError("Arquivo indisponível.");
+      assertCanDeleteFile(access.user, access.file);
+      await ctx.db.patch("files", id, { shouldDelete: true });
     }
   },
 });
@@ -210,8 +213,13 @@ export const deleteFiles = mutation({
 export const moveFiles = mutation({
   args: { ids: v.array(v.id("files")), folderId: v.optional(v.id("folders")) },
   async handler(ctx, args) {
+    const folder = args.folderId ? await ctx.db.get("folders", args.folderId) : null;
     for (const id of args.ids) {
-      await ctx.db.patch(id, { folderId: args.folderId });
+      const access = await hasAccessToFile(ctx, id);
+      if (!access || (args.folderId && folder?.orgId !== access.file.orgId)) {
+        throw new ConvexError("Arquivo ou pasta indisponível.");
+      }
+      await ctx.db.patch("files", id, { folderId: args.folderId });
     }
   },
 });
@@ -339,6 +347,8 @@ export const getFiles = query({
           sizeKb: file.sizeKb ?? 0,
           folderId: file.folderId ?? "general",
           docId: file.docId,
+          userId: file.userId,
+          shouldDelete: file.shouldDelete,
 
           addedBy: {
             name: user?.name ?? "Unknown",
@@ -369,8 +379,60 @@ export const moveFile = mutation({
   },
   async handler(ctx, args) {
     const access = await hasAccessToFile(ctx, args.fileId);
-    if (!access) throw new ConvexError("No access");
+    const folder = args.folderId ? await ctx.db.get("folders", args.folderId) : null;
+    if (!access || (args.folderId && folder?.orgId !== access.file.orgId)) {
+      throw new ConvexError("Arquivo ou pasta indisponível.");
+    }
 
     await ctx.db.patch(args.fileId, { folderId: args.folderId });
   },
 });
+export const createOrganizedFiles = mutation({
+  args: {
+    orgId: v.string(),
+    files: v.array(v.object({
+      name: v.string(),
+      fileId: v.id("_storage"),
+      type: fileTypes,
+      sizeKb: v.number(),
+      folderId: v.optional(v.id("folders")),
+      newFolder: v.optional(v.string()),
+    })),
+  },
+  async handler(ctx, { orgId, files }) {
+    const access = await hasAccessToOrg(ctx, orgId)
+    if (!access) throw new ConvexError("Você não tem acesso a este espaço.")
+    if (files.length < 1 || files.length > 20) throw new ConvexError("Selecione de 1 a 20 arquivos.")
+
+    const newFolderIds = new Map<string, Id<"folders">>()
+    const addedAt = new Date().toISOString()
+    for (const file of files) {
+      let folderId = file.folderId
+      if (folderId) {
+        const folder = await ctx.db.get("folders", folderId)
+        if (folder?.orgId !== orgId) throw new ConvexError("Uma das pastas escolhidas está indisponível.")
+      }
+      const newFolder = file.newFolder?.trim()
+      if (newFolder) {
+        if (folderId || newFolder.length > 120 || /[\\/]/.test(newFolder)) {
+          throw new ConvexError("Nome de pasta inválido.")
+        }
+        folderId = newFolderIds.get(newFolder)
+        if (!folderId) {
+          folderId = await ctx.db.insert("folders", { orgId, name: newFolder })
+          newFolderIds.set(newFolder, folderId)
+        }
+      }
+      await ctx.db.insert("files", {
+        name: file.name,
+        type: file.type,
+        fileId: file.fileId,
+        sizeKb: file.sizeKb,
+        folderId,
+        orgId,
+        userId: access.user._id,
+        addedAt,
+      })
+    }
+  },
+})

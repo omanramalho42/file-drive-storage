@@ -25,8 +25,9 @@ import {
 } from "@/components/ui/alert-dialog"
 import { MoveFolderDialog } from "../kb/move-folder-dialog"
 
-export function FolderActions({ folder }: { folder: Doc<"folders"> }) {
+export function FolderActions({ folder, open, onOpenChange }: { folder: Doc<"folders">; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
+  const [dialog, setDialog] = useState<"rename" | "move" | null>(null)
   const deleteFolder = useMutation(api.folders.deleteFolder)
 
   return (
@@ -41,8 +42,12 @@ export function FolderActions({ folder }: { folder: Doc<"folders"> }) {
             <AlertDialogAction
               className="bg-red-600 hover:bg-red-700"
               onClick={async () => {
-                await deleteFolder({ folderId: folder.id })
-                toast.success("Pasta excluída com sucesso!")
+                try {
+                  await deleteFolder({ folderId: folder._id })
+                  toast.success("Pasta excluída com sucesso!")
+                } catch {
+                  toast.error("Não foi possível excluir a pasta.")
+                }
               }}
             >
               Excluir
@@ -51,38 +56,15 @@ export function FolderActions({ folder }: { folder: Doc<"folders"> }) {
         </AlertDialogContent>
       </AlertDialog>
 
-      <DropdownMenu>
+      <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
         <DropdownMenuTrigger asChild>
-          <button
-            className="
-              p-1 
-              rounded 
-              transition-colors 
-              hover:bg-secondary 
-              text-muted-foreground 
-              hover:text-foreground
-            "
-          >
-            <MoreHorizontal className="h-4 w-4" />
+          <button type="button" aria-label={`Ações de ${folder.name}`} className="grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground">
+            <MoreHorizontal className="size-4" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <RenameFolderDialog
-            folder={folder}
-            trigger={
-              <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
-                <Edit2Icon className="w-4 h-4 mr-2" /> Renomear
-              </DropdownMenuItem>
-            }
-          />
-          <MoveFolderDialog
-            folder={folder}
-            trigger={
-              <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
-                <MoveIcon className="w-4 h-4 mr-2" /> Mover
-              </DropdownMenuItem>
-            }
-          />
+          <DropdownMenuItem onSelect={() => setDialog("rename")}><Edit2Icon /> Renomear</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog("move")}><MoveIcon /> Mover</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="text-red-600 focus:text-red-600"
@@ -93,6 +75,8 @@ export function FolderActions({ folder }: { folder: Doc<"folders"> }) {
 
         </DropdownMenuContent>
       </DropdownMenu>
+      {dialog === "rename" && <RenameFolderDialog folder={folder} onOpenChange={() => setDialog(null)} />}
+      {dialog === "move" && <MoveFolderDialog folder={folder} onOpenChange={() => setDialog(null)} />}
     </>
   )
 }

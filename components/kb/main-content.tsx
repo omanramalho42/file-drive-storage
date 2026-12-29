@@ -1,465 +1,257 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { ChevronDown, FileText, GridIcon, Loader2, Plus, RowsIcon, Upload as UploadIcon } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { FolderCard } from "./folder-card"
-import { FilesTable } from "./files-table"
-import { EmptyState } from "./empty-state"
-import { UploadDialog } from "./upload-dialog"
-import { CreateFolderDialog } from "./create-folder-dialog"
-import { MoveFileDialog } from "./move-file-dialog"
-import { FileKindIcon } from "./file-icon"
-import { useMutation, useQuery } from "convex/react"
-import { api } from "@/convex/_generated/api"
+import { useMemo, useRef, useState } from "react"
 import { useOrganization, useUser } from "@clerk/nextjs"
-import { Label } from "../ui/label"
-import { FileCard } from "../base/file-card"
+import { useMutation, useQuery } from "convex/react"
+import type { FunctionReturnType } from "convex/server"
+import { ChevronLeft, ChevronRight, FileText, FolderTree as FolderTreeIcon, GridIcon, Loader2, PanelLeftClose, PanelLeftOpen, Plus, RowsIcon, Upload } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { createDoc } from "@/convex/docs"
-import { Id } from "@/convex/_generated/dataModel"
-import { useSelectedFolder } from "./selected-folder-context"
+import { toast } from "sonner"
+import { api } from "@/convex/_generated/api"
+import type { Doc, Id } from "@/convex/_generated/dataModel"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { FileCard } from "../base/file-card"
+import { CreateFolderDialog } from "./create-folder-dialog"
+import { EmptyState } from "./empty-state"
+import { FilesTable } from "./files-table"
+import { FolderCard } from "./folder-card"
+import { KnowledgeSidebar } from "./knowledge-sidebar"
+import { MoveFileDialog } from "./move-file-dialog"
+import { UploadDialog } from "./upload-dialog"
+import { SelectedFolderProvider, useSelectedFolder } from "./selected-folder-context"
+
+type DriveFile = FunctionReturnType<typeof api.files.getFiles>[number]
+const pageSize = 12
 
 export function MainContent() {
-  const { organization } = useOrganization()
-  const { user } = useUser()
-  const router  = useRouter()
-
+  const { organization, isLoaded: organizationLoaded } = useOrganization()
+  const { user, isLoaded: userLoaded } = useUser()
   const orgId = organization?.id ?? user?.id
-  // 🔥 DADOS DO CONVEX
-  const folders = useQuery(api.folders.getFolders, orgId ? { orgId } : "skip") || []
 
-  const { selectedFolderId, setSelectedFolderId } = useSelectedFolder()
-  const [searchQuery, setSearchQuery] = useState("")
-
-  const files =
-    useQuery(
-      api.files.getFiles,
-      orgId
-        ? {
-            orgId,
-            query: searchQuery || undefined,
-          }
-        : "skip"
-    ) || []
-
-  const [uploadOpen, setUploadOpen] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
-  const [moveFileId, setMoveFileId] = useState<string | null>(null)
-
-  const selectedFolder = useMemo(
-    () => folders.find((f) => f._id === selectedFolderId) ?? null,
-    [folders, selectedFolderId],
-  )
-
-  const subfolders = useMemo(
-    () => folders.filter((f) => f.parentId === selectedFolderId),
-    [folders, selectedFolderId],
-  )
-
-  const directFiles = useMemo(
-    () => files.filter((f) => f.folderId === selectedFolderId),
-    [files, selectedFolderId],
-  )
-
-  const fileCounts = useMemo(() => {
-    const counts: Record<string, number> = {}
-    folders.forEach((f) => {
-      const ids = new Set<string>([f._id])
-      let added = true
-      while (added) {
-        added = false
-        folders.forEach((c) => {
-          if (c.parentId && ids.has(c.parentId) && !ids.has(c._id)) {
-            ids.add(c._id)
-            added = true
-          }
-        })
-      }
-      counts[f._id] = files.filter((file) => ids.has(file.folderId)).length
-    })
-    return counts
-  }, [folders, files])
-
-  // Search results — global across all folders
-  const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    if (!q) return null
-    return {
-      folders: folders.filter((f) => f.name.toLowerCase().includes(q)),
-      files: files.filter((f) => f.name.toLowerCase().includes(q)),
-    }
-  }, [searchQuery, folders, files])
-
-  const isSearching = searchResults !== null
-  // ... dentro do seu componente
-  const createDoc = useMutation(api.docs.createDoc)
-
-  const handleNewDoc = async () => {
-    if (!selectedFolderId || !orgId) return
-
-    // 2. A chamada é assíncrona (await)
-    const docId = await createDoc({
-      title: "Sem título",
-      orgId: orgId,
-      // Cast explícito: o Convex aceita a string se você fizer o cast para Id<"folders">
-      folderId: selectedFolderId as Id<"folders">,
-    })
-
-    // 3. Agora você tem o ID para navegar
-    router.push(`/doc/${docId}`)
+  if (!organizationLoaded || !userLoaded || !orgId) {
+    return <p role="status" className="p-4 text-sm text-muted-foreground">Carregando espaço…</p>
   }
+
   return (
-    <main className="flex flex-col flex-1 min-w-0 overflow-y-auto bg-background">
-      {/* Header */}
-      <header className="sticky top-0 z-10 bg-background flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-border px-4 sm:px-8 py-4 gap-4">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              className="group flex items-center gap-2 rounded-md px-2 py-1 text-base font-medium text-foreground hover:bg-secondary/40"
-            >
-              {isSearching ? "Resultados da busca" : selectedFolder?.name ?? "Knowledge Base"}
-              <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-56">
-            {folders
-              .filter((f) => !f.parentId)
-              .map((f) => (
-                <DropdownMenuItem
-                  key={f._id}
-                  onClick={() => {
-                    setSelectedFolderId(f._id)
-                    setSearchQuery("")
-                  }}
-                >
-                  {f.name}
-                </DropdownMenuItem>
-              ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-start">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setCreateOpen(true)}
-            className="gap-1.5"
-          >
-            <Plus className="h-4 w-4" />
-            Pasta
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setUploadOpen(true)}
-            disabled={!selectedFolderId}
-            className="gap-1.5 bg-accent text-accent-foreground hover:bg-accent/90"
-          >
-            <UploadIcon className="h-4 w-4" />
-            Adicionar arquivo
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleNewDoc}
-            disabled={!selectedFolderId}
-            className="gap-1.5"
-          >
-            <FileText className="h-4 w-4" />
-            Documento
-          </Button>
-        </div>
-      </header>
-
-      {/* Body */}
-      <div className="scrollbar-thin flex-1 min-w-0 overflow-y-auto px-4 sm:px-8 py-6">
-        {isSearching ? (
-          <SearchResults
-            query={searchQuery}
-            folders={searchResults!.folders}
-            files={searchResults!.files}
-            fileCounts={fileCounts}
-            onSelectFolder={(id) => {
-              setSelectedFolderId(id)
-              setSearchQuery("")
-            }}
-            onMoveFile={setMoveFileId}
-            onClear={() => setSearchQuery("")}
-          />
-        ) : !selectedFolder ? (
-          <EmptyState variant="folder" />
-        ) : (
-          <FolderView
-            subfolders={subfolders}
-            files={directFiles}
-            fileCounts={fileCounts}
-            onSelectFolder={setSelectedFolderId}
-            onMoveFile={setMoveFileId}
-            onAddFile={() => setUploadOpen(true)}
-          />
-        )}
-      </div>
-
-      {/* Dialogs */}
-      {selectedFolderId && (
-        <UploadDialog
-          open={uploadOpen}
-          onOpenChange={setUploadOpen}
-          folderId={selectedFolderId}
-        />
-      )}
-      <CreateFolderDialog open={createOpen} onOpenChange={setCreateOpen} />
-    </main>
+    <SelectedFolderProvider key={orgId}>
+      <Workspace orgId={orgId} />
+    </SelectedFolderProvider>
   )
 }
 
-function FolderView({
-  subfolders,
-  files,
-  fileCounts,
-  onSelectFolder,
-  onMoveFile,
-  onAddFile,
-}: {
-  subfolders: any[]
-  files: any[]
-  fileCounts: Record<string, number>
-  onSelectFolder: (id: string) => void
-  onMoveFile: (id: string) => void
-  onAddFile: () => void
-}) {
-  const hasContent = subfolders.length > 0 || files.length > 0
+function Workspace({ orgId }: { orgId: string }) {
+  const router = useRouter()
+  const folders = useQuery(api.folders.getFolders, { orgId })
+  const files = useQuery(api.files.getFiles, { orgId })
+  const favorites = useQuery(api.files.getAllFavorites, { orgId })
+  const createDoc = useMutation(api.docs.createDoc)
+  const { selectedFolderId: selectedId, setSelectedFolderId } = useSelectedFolder()
+  const [highlightedId, setHighlightedId] = useState<Id<"folders"> | null>(null)
+  const [search, setSearch] = useState("")
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [desktopOpen, setDesktopOpen] = useState(true)
+  const [createParent, setCreateParent] = useState<Id<"folders"> | null | undefined>()
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [moveId, setMoveId] = useState<Id<"files"> | null>(null)
+  const [creatingDoc, setCreatingDoc] = useState(false)
+  const listing = useRef<HTMLDivElement>(null)
 
-  if (!hasContent) {
-    return (
-      <EmptyState
-        variant="files"
-        actionLabel="Adicionar arquivo"
-        onAction={onAddFile}
-      />
-    )
+  const folderById = useMemo(() => new Map<string, Doc<"folders">>(folders?.map((folder) => [folder._id, folder])), [folders])
+  const fileCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const file of files ?? []) {
+      const seen = new Set<string>()
+      let id: string | undefined = file.folderId
+      while (id && !seen.has(id) && folderById.has(id)) {
+        seen.add(id)
+        counts[id] = (counts[id] ?? 0) + 1
+        id = folderById.get(id)?.parentId
+      }
+    }
+    return counts
+  }, [files, folderById])
+
+  const selectedFolder = selectedId ? folderById.get(selectedId) : undefined
+  const parent = selectedFolder?.parentId ? folderById.get(selectedFolder.parentId) : undefined
+  const query = search.trim().toLocaleLowerCase("pt-BR")
+  const visibleFolders = folders?.filter((folder) => query
+    ? folder.name.toLocaleLowerCase("pt-BR").includes(query)
+    : selectedId ? folder.parentId === selectedId : !folder.parentId || !folderById.has(folder.parentId)) ?? []
+  const visibleFiles = files?.filter((file) => query
+    ? file.name.toLocaleLowerCase("pt-BR").includes(query)
+    : selectedId ? file.folderId === selectedId : !folderById.has(file.folderId)) ?? []
+  const favoriteIds = new Set(favorites?.map((favorite) => favorite.fileId))
+  const moveFile = files?.find((file) => file._id === moveId)
+
+  function scrollToTop() {
+    listing.current?.scrollTo({ top: 0 })
+  }
+
+  function selectFolder(id: Id<"folders"> | null) {
+    setSelectedFolderId(id)
+    setHighlightedId(id)
+    setSearch("")
+    setMobileOpen(false)
+    scrollToTop()
+  }
+
+  function searchFiles(value: string) {
+    setSearch(value)
+    scrollToTop()
+  }
+
+  async function addDocument() {
+    if (!selectedFolder || creatingDoc) return
+    setCreatingDoc(true)
+    try {
+      const id = await createDoc({ title: "Sem título", orgId, folderId: selectedFolder._id })
+      router.push(`/doc/${id}`)
+    } catch {
+      toast.error("Não foi possível criar o documento.")
+    } finally {
+      setCreatingDoc(false)
+    }
+  }
+
+  const sideProps = {
+    folders: folders ?? [],
+    fileCounts,
+    onSelect: selectFolder,
+    onCreate: () => {
+      setMobileOpen(false)
+      setCreateParent(null)
+    },
+    search,
+    onSearch: searchFiles,
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      
-      {/* 📁 FOLDERS */}
-      {subfolders.length > 0 && (
-        <section>
-          <h2 className="mb-4 text-2xl font-semibold tracking-tight text-foreground">
-            Pastas
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-            {subfolders.map((folder) => (
-              <FolderCard
-                key={folder._id}
-                folder={{
-                  id: folder._id,
-                  name: folder.name,
-                  parentId: folder.parentId ?? null,
-                }}
-                fileCount={fileCounts[folder._id] ?? 0}
-                onClick={() => onSelectFolder(folder._id)}
-              />
-            ))}
-          </div>
-        </section>
+    <div className="flex min-h-0 min-w-0 flex-1">
+      {desktopOpen && (
+        <aside className="hidden w-72 shrink-0 flex-col gap-3 border-r bg-sidebar p-3 lg:flex">
+          <h2 className="px-1 pt-1 text-sm font-semibold">Pastas</h2>
+          <KnowledgeSidebar {...sideProps} highlightedId={highlightedId} onHighlight={setHighlightedId} />
+        </aside>
       )}
-
-      <Tabs defaultValue="grid">
-        <div className="flex justify-between items-center">
-          <TabsList className="mb-2">
-            <TabsTrigger value="grid" className="flex gap-2 items-center">
-              <GridIcon />
-              Items
-            </TabsTrigger>
-            <TabsTrigger value="table" className="flex gap-2 items-center">
-              <RowsIcon /> Tabela
-            </TabsTrigger>
-          </TabsList>
-
-          {/* <div className="flex gap-2 items-center">
-            <Label htmlFor="type-select">Type Filter</Label>
-            <Select
-              value={type}
-              onValueChange={(newType) => {
-                setType(newType as any);
-              }}
-            >
-              <SelectTrigger id="type-select" className="w-45">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All</SelectItem>
-                <SelectItem value="image">Image</SelectItem>
-                <SelectItem value="csv">CSV</SelectItem>
-                <SelectItem value="pdf">PDF</SelectItem>
-              </SelectContent>
-            </Select>
-          </div> */}
+      <section aria-label="Conteúdo da pasta" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="shrink-0 space-y-3 border-b px-3 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
+            <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" className="min-h-10 shrink-0 lg:hidden"><FolderTreeIcon /> Pastas</Button>
+              </DialogTrigger>
+                <DialogContent className="top-0 left-0 flex h-dvh max-h-dvh w-[min(90vw,22rem)] max-w-none translate-x-0 translate-y-0 flex-col rounded-none bg-sidebar pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-none">
+                <DialogTitle className="pr-10">Pastas</DialogTitle>
+                <DialogDescription className="sr-only">Navegue pelas pastas do Drive.</DialogDescription>
+                <KnowledgeSidebar {...sideProps} onSearchSubmit={() => setMobileOpen(false)} />
+              </DialogContent>
+            </Dialog>
+            <Button variant="ghost" size="icon" className="hidden lg:inline-flex" aria-label={desktopOpen ? "Ocultar árvore de pastas" : "Mostrar árvore de pastas"}
+              aria-expanded={desktopOpen} onClick={() => setDesktopOpen(!desktopOpen)}>
+              {desktopOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+            </Button>
+            {selectedId && !query && (
+              <Button variant="ghost" size="icon" className="shrink-0" aria-label={parent ? `Voltar para ${parent.name}` : "Voltar para a raiz"} onClick={() => selectFolder(parent?._id ?? null)}>
+                <ChevronLeft />
+              </Button>
+            )}
+            <h1 className="min-w-0 break-words text-lg font-semibold leading-tight">
+              {query ? "Resultados da busca" : selectedFolder?.name ?? (selectedId ? "Pasta" : "Todas as pastas")}
+            </h1>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" className="min-h-9" onClick={() => setCreateParent(selectedFolder?._id ?? null)}><Plus /> Pasta</Button>
+            <Button size="sm" className="min-h-9" onClick={() => setUploadOpen(true)}><Upload /> Adicionar arquivos</Button>
+            <Button variant="secondary" size="sm" className="min-h-9" disabled={!selectedFolder || creatingDoc} onClick={() => void addDocument()}><FileText /> Documento</Button>
+            {query && <Button variant="ghost" size="sm" onClick={() => searchFiles("")}>Limpar busca</Button>}
+          </div>
+        </header>
+        <div ref={listing} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6">
+          {!folders || !files ? (
+            <p role="status" className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Carregando itens…</p>
+          ) : (
+            <FolderItems key={`${selectedId ?? "root"}:${query}`} folders={visibleFolders} files={visibleFiles} fileCounts={fileCounts}
+              query={search.trim()} favoriteIds={favoriteIds} onOpenFolder={selectFolder} onMoveFile={setMoveId}
+              onEmptyAction={() => query ? searchFiles("") : setUploadOpen(true)} onPageChange={scrollToTop} />
+          )}
         </div>
-
-        {/* {isLoading && (
-          <div className="flex flex-col gap-8 w-full items-center mt-24">
-            <Loader2 className="h-32 w-32 animate-spin text-gray-500" />
-            <div className="text-2xl">Loading your files...</div>
-          </div>
-        )} */}
-
-        <TabsContent value="grid">
-          <div className="grid grid-cols-3 gap-4">
-            {files?.map((file) => {
-              return (
-                <FileCard
-                  key={file.id}
-                  file={file}
-                />
-              );
-            })}
-          </div>
-        </TabsContent>
-        <TabsContent value="table">
-          <FilesTable
-            files={files}
-            onMove={onMoveFile}
-          />
-        </TabsContent>
-      </Tabs>
-      {/* 📄 FILES */}
-      {/* {files.length > 0 && (
-        <section>
-          <h2 className="mb-4 text-2xl font-semibold tracking-tight text-foreground">
-            Arquivos
-          </h2>
-
-          <FilesTable
-            files={files}
-            onMove={onMoveFile}
-          />
-        </section>
-      )} */}
+      </section>
+      <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} folderId={selectedFolder?._id} />
+      {createParent !== undefined && (
+        <CreateFolderDialog open onOpenChange={(open) => { if (!open) setCreateParent(undefined) }}
+          defaultParentId={createParent} onCreated={selectFolder} />
+      )}
+      {moveFile && (
+        <MoveFileDialog file={moveFile} open onOpenChange={(open) => { if (!open) setMoveId(null) }} />
+      )}
     </div>
   )
 }
 
-function SearchResults({
-  query,
-  folders,
-  files,
-  fileCounts, // 👈 adiciona aqui
-  onSelectFolder,
-  onMoveFile,
-  onClear,
-}: {
+function FolderItems({ folders, files, fileCounts, query, favoriteIds, onOpenFolder, onMoveFile, onEmptyAction, onPageChange }: {
+  folders: Doc<"folders">[]
+  files: DriveFile[]
+  fileCounts: Record<string, number>
   query: string
-  folders: any[]
-  files: any[]
-  fileCounts: Record<string, number> // 👈 adiciona aqui
-  onSelectFolder: (id: string) => void
-  onMoveFile: (id: string) => void
-  onClear: () => void
+  favoriteIds: Set<Id<"files">>
+  onOpenFolder: (id: Id<"folders">) => void
+  onMoveFile: (id: Id<"files">) => void
+  onEmptyAction: () => void
+  onPageChange: () => void
 }) {
-  if (folders.length === 0 && files.length === 0) {
-    return (
-      <EmptyState
-        variant="search"
-        query={query}
-        actionLabel="Limpar busca"
-        onAction={onClear}
-      />
-    )
+  const [page, setPage] = useState(1)
+  const total = folders.length + files.length
+  const pages = Math.ceil(total / pageSize)
+  const current = Math.min(page, Math.max(pages, 1))
+  const start = (current - 1) * pageSize
+  const end = start + pageSize
+  const pageFolders = folders.slice(start, end)
+  const pageFiles = files.slice(Math.max(0, start - folders.length), Math.max(0, end - folders.length))
+
+  function navigate(next: number) {
+    setPage(next)
+    onPageChange()
+  }
+
+  if (total === 0) {
+    return <EmptyState variant={query ? "search" : "files"} query={query} actionLabel={query ? "Limpar busca" : "Adicionar arquivos"} onAction={onEmptyAction} />
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      
-      {/* HEADER */}
-      <div>
-        <p className="text-sm text-muted-foreground">
-          {folders.length + files.length} resultado(s) para{" "}
-          <span className="text-foreground">&quot;{query}&quot;</span>
-        </p>
-      </div>
-
-      {/* 📁 FOLDERS */}
-      {folders.length > 0 && (
-        <section>
-          <h2 className="mb-4 text-lg font-semibold text-foreground">
-            Pastas
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-            {folders.map((folder) => (
-              <FolderCard
-                key={folder._id} // ✅ mudou aqui
-                folder={{
-                  id: folder._id,
-                  name: folder.name,
-                  parentId: folder.parentId ?? null,
-                }}
-                fileCount={0} // pode melhorar depois
-                onClick={() => onSelectFolder(folder._id)}
-              />
-            ))}
-          </div>
+    <div className="space-y-6">
+      {query && <p className="text-sm text-muted-foreground">{total} resultado(s) para “{query}”</p>}
+      {pageFolders.length > 0 && (
+        <section aria-label="Pastas nesta página" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3">
+          {pageFolders.map((folder) => <FolderCard key={folder._id} folder={folder} fileCount={fileCounts[folder._id] ?? 0} onClick={() => onOpenFolder(folder._id)} />)}
         </section>
       )}
-
-      {/* 📄 FILES */}
-      {files.length > 0 && (
-        <section>
-          <h2 className="mb-4 text-lg font-semibold text-foreground">
-            Arquivos
-          </h2>
-
-          <ul className="w-full overflow-hidden rounded-xl border border-border">
-            {files.map((file) => (
-              <li
-                key={file.id} // ✅ já vem formatado do backend
-                className="flex items-center justify-between gap-4 border-b border-border px-5 py-3 last:border-b-0 hover:bg-secondary/30"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <FileKindIcon type={file.kind} />
-
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-foreground">
-                      {file.name}
-                    </p>
-
-                    <p className="text-xs text-muted-foreground">
-                      {file.addedBy?.name ?? "Unknown"}
-                    </p>
-                  </div>
-                </div>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs text-muted-foreground hover:text-foreground"
-                  onClick={() => onMoveFile(file.id)}
-                >
-                  Mover
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {pageFiles.length > 0 && (
+        <Tabs defaultValue="grid">
+          <TabsList>
+            <TabsTrigger value="grid"><GridIcon /> Itens</TabsTrigger>
+            <TabsTrigger value="table"><RowsIcon /> Tabela</TabsTrigger>
+          </TabsList>
+          <TabsContent value="grid" className="mt-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3">
+              {pageFiles.map((file) => <FileCard key={file._id} file={{ ...file, isFavorited: favoriteIds.has(file._id) }} />)}
+            </div>
+          </TabsContent>
+          <TabsContent value="table" className="mt-3">
+            <FilesTable key={current} files={pageFiles} onMove={onMoveFile} />
+          </TabsContent>
+        </Tabs>
+      )}
+      {pages > 1 && (
+        <nav aria-label="Paginação dos itens" className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          <p role="status" className="text-sm text-muted-foreground">Itens {start + 1}–{Math.min(end, total)} de {total}</p>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="icon" aria-label="Página anterior" disabled={current === 1} onClick={() => navigate(current - 1)}><ChevronLeft /></Button>
+            <span className="px-2 text-sm tabular-nums">{current} / {pages}</span>
+            <Button variant="outline" size="icon" aria-label="Próxima página" disabled={current === pages} onClick={() => navigate(current + 1)}><ChevronRight /></Button>
+          </div>
+        </nav>
       )}
     </div>
   )

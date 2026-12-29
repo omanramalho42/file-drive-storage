@@ -30,7 +30,7 @@ function UserCell({ userId }: { userId?: Id<"users"> }) {
 }
 
 export const columns: ColumnDef<
-  Doc<"files"> & { url: string | null; isFavorited: boolean }
+  Pick<Doc<"files">, "_id" | "_creationTime" | "name" | "type" | "userId" | "shouldDelete"> & { url: string | null; isFavorited: boolean }
 >[] = [
   {
     accessorKey: "name",

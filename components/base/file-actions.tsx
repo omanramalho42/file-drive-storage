@@ -1,5 +1,5 @@
 import { useOrganization } from "@clerk/nextjs"
-import { Doc, Id } from "@/convex/_generated/dataModel"
+import { Doc } from "@/convex/_generated/dataModel"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +27,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
 import { useState } from "react"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@/convex/_generated/api"
@@ -38,7 +39,7 @@ export function FileCardActions({
   file,
   isFavorited,
 }: {
-  file: Doc<"files"> & { url: string | null }
+  file: Pick<Doc<"files">, "_id" | "name" | "userId" | "shouldDelete"> & { url: string | null }
   isFavorited: boolean
 }) {
   const deleteFile = useMutation(api.files.deleteFile)
@@ -48,7 +49,7 @@ export function FileCardActions({
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
   const { membership } = useOrganization()
-  const isOwner = file.userId === me?.id
+  const isOwner = file.userId === me?._id
   const isAdmin = membership?.role === "org:admin"
 
   const canDelete = isOwner || isAdmin
@@ -68,7 +69,7 @@ export function FileCardActions({
             <AlertDialogAction
               onClick={async () => {
                 await deleteFile({
-                  fileId: file.id,
+                  fileId: file._id,
                 })
                 toast.success("Seu arquivo será excluído em breve")
               }}
@@ -80,8 +81,8 @@ export function FileCardActions({
       </AlertDialog>
 
       <DropdownMenu>
-        <DropdownMenuTrigger>
-          <MoreVertical />
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-9" aria-label={`Ações de ${file.name}`}><MoreVertical /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuItem

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { useMutation, useQuery } from "convex/react"
 import { useOrganization, useUser } from "@clerk/nextjs"
 import { ArrowLeftRight, Move } from "lucide-react" // Certifique-se de importar o ícone padrão
@@ -30,12 +30,15 @@ import {
 } from "@/components/ui/select"
 
 interface Props {
-  file: Doc<"files"> // Recebendo o objeto arquivo completo
-  trigger?: ReactNode // Agora opcional
+  file: Pick<Doc<"files">, "_id" | "name">
+  trigger?: ReactNode
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function MoveFileDialog({ file, trigger }: Props) {
-  const [isOpen, setIsOpen] = useState(false)
+export function MoveFileDialog({ file, trigger, open, onOpenChange }: Props) {
+  const [internalOpen, setInternalOpen] = useState(false)
+  const isOpen = open ?? internalOpen
   const moveFile = useMutation(api.files.moveFile)
 
   const { organization, isLoaded: orgLoaded } = useOrganization()
@@ -49,9 +52,11 @@ export function MoveFileDialog({ file, trigger }: Props) {
   const folders = useQuery(api.folders.getFolders, orgId ? { orgId } : "skip") || []
   const [target, setTarget] = useState<string>("")
 
-  useEffect(() => {
-    if (isOpen) setTarget("")
-  }, [isOpen])
+  function setIsOpen(next: boolean) {
+    if (!next) setTarget("")
+    setInternalOpen(next)
+    onOpenChange?.(next)
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -59,12 +64,12 @@ export function MoveFileDialog({ file, trigger }: Props) {
 
     try {
       await moveFile({ 
-        fileId: file._id as Id<"files">, 
-        folderId: target as Id<"folders"> 
+        fileId: file._id,
+        folderId: target === "root" ? undefined : target as Id<"folders">
       })
       toast.success("Arquivo movido com sucesso!")
       setIsOpen(false)
-    } catch (error) {
+    } catch {
       toast.error("Erro ao mover arquivo")
     }
   }
@@ -72,13 +77,11 @@ export function MoveFileDialog({ file, trigger }: Props) {
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       {/* Aqui a lógica para usar o trigger passado ou o padrão */}
-      <DialogTrigger asChild>
-        {trigger || (
-          <Button variant="outline" size="sm" className="gap-2">
-            <Move className="w-4 h-4" /> Mover
-          </Button>
-        )}
-      </DialogTrigger>
+      {open === undefined && (
+        <DialogTrigger asChild>
+          {trigger ?? <Button variant="outline" size="sm"><Move /> Mover</Button>}
+        </DialogTrigger>
+      )}
 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -101,7 +104,8 @@ export function MoveFileDialog({ file, trigger }: Props) {
                 <SelectValue placeholder="Selecione uma pasta" />
               </SelectTrigger>
               <SelectContent>
-                {folders.map((f: any) => (
+                <SelectItem value="root">Raiz do Drive</SelectItem>
+                {folders.map((f) => (
                   <SelectItem key={f._id} value={f._id}>
                     {f.name}
                   </SelectItem>

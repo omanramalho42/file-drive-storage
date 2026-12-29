@@ -4,20 +4,20 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { toast } from "sonner";
-import { useState } from "react";
+
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogFooter,
-  DialogTrigger,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Doc } from "@/convex/_generated/dataModel";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
-import { Edit2Icon } from "lucide-react";
+
 
 const formSchema = z.object({
   name: z.string().min(1, "O nome da pasta é obrigatório").max(200),
@@ -27,12 +27,12 @@ type FormData = z.infer<typeof formSchema>;
 
 export function RenameFolderDialog({
   folder,
-  trigger,
+  onOpenChange,
 }: {
   folder: Doc<"folders">;
-  trigger?: React.ReactNode;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+
   const renameFolder = useMutation(api.folders.renameFolder);
 
   const {
@@ -45,24 +45,21 @@ export function RenameFolderDialog({
   });
 
   async function onSubmit(values: FormData) {
-    await renameFolder({ folderId: folder.id, name: values.name });
-    toast.success("Pasta renomeada com sucesso!");
-    setIsOpen(false);
+    try {
+      await renameFolder({ folderId: folder._id, name: values.name });
+      toast.success("Pasta renomeada com sucesso!");
+      onOpenChange(false);
+    } catch {
+      toast.error("Não foi possível renomear a pasta.");
+    }
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger asChild>
-        {trigger || (
-          <div className="flex gap-1 items-center cursor-pointer">
-            <Edit2Icon className="w-4 h-4" /> Renomear pasta
-          </div>
-        )}
-      </DialogTrigger>
-
+    <Dialog open onOpenChange={(next) => { if (!isSubmitting) onOpenChange(next) }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Renomear pasta</DialogTitle>
+          <DialogDescription>Altere o nome de {folder.name}.</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -77,7 +74,7 @@ export function RenameFolderDialog({
           </Field>
 
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setIsOpen(false)}>
+            <Button type="button" variant="ghost" disabled={isSubmitting} onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
             <Button type="submit" disabled={isSubmitting}>

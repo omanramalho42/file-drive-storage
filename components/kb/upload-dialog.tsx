@@ -48,7 +48,7 @@ export function UploadDialog({ open, onOpenChange, folderId }: Props) {
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
-      setQueue([])
+      setQueue((previous) => previous.filter((item) => item.status === "uploading"))
       setDragOver(false)
     }
     onOpenChange(nextOpen)
@@ -98,14 +98,15 @@ export function UploadDialog({ open, onOpenChange, folderId }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-lg">
+        <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>Adicionar arquivos</DialogTitle>
           <DialogDescription>
             Envie arquivos como DRAWIO, PDF, MP4, TXT, PNG, JPEG, SVG, HTML, JS e CSS.
           </DialogDescription>
         </DialogHeader>
 
+        <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain pr-1" role="region" aria-label="Seleção e fila de envio" tabIndex={0}>
         {/* DROP */}
         <div
           onDragOver={(e) => {
@@ -119,7 +120,7 @@ export function UploadDialog({ open, onOpenChange, folderId }: Props) {
             addFiles(e.dataTransfer.files)
           }}
           className={cn(
-            "flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8",
+            "flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-3 sm:p-6",
             dragOver ? "border-primary bg-muted" : "border-border"
           )}
         >
@@ -144,10 +145,10 @@ export function UploadDialog({ open, onOpenChange, folderId }: Props) {
 
         {/* LISTA */}
         {queue.map((q) => (
-          <div key={q.id} className="mt-2">
-            <div className="flex justify-between text-sm">
-              <span>{q.file.name}</span>
-              <span role="status">
+          <div key={q.id} className="space-y-2 py-2">
+            <div className="flex items-start justify-between gap-3 text-sm">
+              <span className="min-w-0 break-all">{q.file.name}</span>
+              <span role="status" className="shrink-0 text-xs text-muted-foreground">
                 {q.status === "done" ? "Enviado" : q.status === "failed" ? "Falha no envio" : "Enviando…"}
               </span>
             </div>
@@ -155,7 +156,8 @@ export function UploadDialog({ open, onOpenChange, folderId }: Props) {
           </div>
         ))}
 
-        <div className="flex justify-end mt-4">
+        </div>
+        <div className="flex shrink-0 justify-end border-t pt-3">
           <Button onClick={() => handleOpenChange(false)}>
             {hasUploadsPending ? "Fechar enquanto envia" : "Fechar"}
           </Button>

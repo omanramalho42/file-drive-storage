@@ -1,6 +1,11 @@
 import { clerkMiddleware } from '@clerk/nextjs/server'
 
-export default clerkMiddleware()
+export default clerkMiddleware(async (auth, request) => {
+  if (request.nextUrl.pathname.startsWith("/dashboard/") || request.nextUrl.pathname === "/dashboard") {
+    const { userId } = await auth()
+    if (!userId) return Response.redirect(new URL("/entrar", request.url))
+  }
+})
 
 export const config = {
   matcher: [

@@ -95,7 +95,7 @@ export function FileBrowser({
       </div>
 
       <Tabs defaultValue="grid">
-        <div className="flex justify-between items-center">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <TabsList className="mb-2">
             <TabsTrigger value="grid" className="flex gap-2 items-center">
               <GridIcon />
@@ -111,7 +111,7 @@ export function FileBrowser({
             <Select
               value={type}
               onValueChange={(newType) => {
-                setType(newType as any);
+                setType(newType as typeof type);
               }}
             >
               <SelectTrigger id="type-select" className="w-45">
@@ -135,7 +135,7 @@ export function FileBrowser({
         )}
 
         <TabsContent value="grid">
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3">
             {modifiedFiles?.map((file) => {
               return (
                 <FileCard

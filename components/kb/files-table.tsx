@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
-import { zodResolver } from "@hookform/resolvers/zod";
+import type { Id } from "@/convex/_generated/dataModel";
+import type { FunctionReturnType } from "convex/server";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,13 +20,9 @@ import { Checkbox } from "../ui/checkbox";
 import { toast } from "sonner";
 import { MoveFilesDialog } from "./move-files-dialog"; // Importe seu novo dialog
 
-const selectionSchema = z.object({
-  selectedIds: z.array(z.string()),
-});
-
 interface Props {
-  files: any[]; 
-  onMove: (fileId: string) => void;
+  files: FunctionReturnType<typeof api.files.getFiles>;
+  onMove: (fileId: Id<"files">) => void;
 }
 
 export function FilesTable({ files, onMove }: Props) {
@@ -35,35 +30,34 @@ export function FilesTable({ files, onMove }: Props) {
   const deleteFile = useMutation(api.files.deleteFile);
   const deleteFiles = useMutation(api.files.deleteFiles);
 
-  const { watch, setValue } = useForm({
-    resolver: zodResolver(selectionSchema),
-    defaultValues: { selectedIds: [] },
-  });
-
-  const selectedIds = watch("selectedIds");
-  const isAllSelected = selectedIds.length === files.length && files.length > 0;
+  const [selectedIds, setSelectedIds] = useState<Id<"files">[]>([]);
+  const visibleIds = selectedIds.filter((id) => files.some((file) => file._id === id));
+  const isAllSelected = visibleIds.length === files.length && files.length > 0;
 
   const toggleAll = (checked: boolean) => {
-    setValue("selectedIds", checked ? files.map((f) => f.id) : []);
+    setSelectedIds(checked ? files.map((f) => f.id) : []);
   };
 
-  const toggleOne = (id: string, checked: boolean) => {
-    const current = selectedIds;
-    setValue("selectedIds", checked ? [...current, id] : current.filter((i) => i !== id));
+  const toggleOne = (id: Id<"files">, checked: boolean) => {
+    setSelectedIds((current) => checked ? [...current, id] : current.filter((i) => i !== id));
   };
 
   const handleDeleteSelected = async () => {
-    await deleteFiles({ ids: selectedIds as any });
-    toast.success("Arquivos excluídos com sucesso");
-    setValue("selectedIds", []);
+    try {
+      await deleteFiles({ ids: visibleIds });
+      toast.success("Arquivos enviados à lixeira.");
+      setSelectedIds([]);
+    } catch {
+      toast.error("Não foi possível excluir os arquivos selecionados.");
+    }
   };
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card/40">
       {/* Barra de Ações */}
-      {selectedIds.length > 0 && (
-        <div className="flex items-center gap-2 px-5 py-3 bg-secondary/30 border-b border-border">
-          <span className="text-sm font-medium mr-2">{selectedIds.length} selecionados</span>
+      {visibleIds.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-3 bg-secondary/30 border-b border-border">
+          <span className="text-sm font-medium mr-2">{visibleIds.length} selecionados</span>
           
           <Button variant="outline" size="sm" onClick={() => setIsMoveOpen(true)}>
             <Move className="w-4 h-4 mr-2" /> Mover
@@ -76,48 +70,48 @@ export function FilesTable({ files, onMove }: Props) {
       )}
 
       {/* Header Responsivo */}
-      <div className="grid grid-cols-[40px_1fr_auto] md:grid-cols-[40px_1fr_180px_120px_120px_40px] gap-4 px-5 py-3 text-xs font-medium text-muted-foreground items-center">
-        <Checkbox checked={isAllSelected} onCheckedChange={toggleAll} />
+      <div className="grid grid-cols-[1.25rem_minmax(0,1fr)_2.25rem] xl:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,8rem)_5rem_6rem_2.25rem] gap-2 px-3 py-3 text-xs font-medium text-muted-foreground items-center">
+        <Checkbox aria-label="Selecionar arquivos desta página" checked={isAllSelected} onCheckedChange={(checked) => toggleAll(checked === true)} />
         <div>Nome</div>
-        <div className="hidden md:block">Adicionado por</div>
-        <div className="hidden md:block">Tamanho</div>
-        <div className="hidden md:block">Data</div>
+        <div className="hidden xl:block">Adicionado por</div>
+        <div className="hidden xl:block">Tamanho</div>
+        <div className="hidden xl:block">Data</div>
         <div />
       </div>
 
       {/* Rows */}
       <ul className="divide-y divide-border">
         {files.map((file) => (
-          <li key={file.id} className="grid grid-cols-[40px_1fr_auto] md:grid-cols-[40px_1fr_180px_120px_120px_40px] items-center gap-4 px-5 py-3 text-sm transition-colors hover:bg-secondary/20">
-            <Checkbox checked={selectedIds.includes(file.id)} onCheckedChange={(checked) => toggleOne(file.id, !!checked)} />
+          <li key={file.id} className="grid grid-cols-[1.25rem_minmax(0,1fr)_2.25rem] xl:grid-cols-[1.25rem_minmax(0,1fr)_minmax(0,8rem)_5rem_6rem_2.25rem] items-center gap-2 px-3 py-3 text-sm transition-colors hover:bg-secondary/20">
+            <Checkbox aria-label={`Selecionar ${file.name}`} checked={selectedIds.includes(file.id)} onCheckedChange={(checked) => toggleOne(file.id, !!checked)} />
             
             <div className="flex min-w-0 items-center gap-3">
-              <FileKindIcon type={file.kind} />
+              <FileKindIcon type={file.type} />
               <span className="truncate text-foreground">{file.name}</span>
             </div>
 
-            <div className="hidden md:flex items-center gap-2 min-w-0">
+            <div className="hidden xl:flex items-center gap-2 min-w-0">
               <Avatar className="h-6 w-6">
                 <AvatarFallback className="bg-secondary text-[10px]">
                   {initials(file.addedBy.name)}
                 </AvatarFallback>
               </Avatar>
               <span className="truncate text-muted-foreground">
-                {file.addedBy.email}
+                {file.addedBy.name}
               </span>
             </div>
 
-            <div className="hidden md:block text-muted-foreground">
+            <div className="hidden xl:block text-muted-foreground">
               {formatSize(file.sizeKb)}
             </div>
-            <div className="hidden md:block text-muted-foreground">
+            <div className="hidden xl:block text-muted-foreground">
               {formatDate(file.addedAt)}
             </div>
 
             <div className="flex justify-end">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button>
+                  <Button variant="ghost" size="icon" aria-label={`Ações de ${file.name}`}><MoreHorizontal className="h-4 w-4" /></Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => onMove(file.id)}><ArrowLeftRight className="mr-2 h-4 w-4" /> Mover</DropdownMenuItem>
@@ -135,8 +129,8 @@ export function FilesTable({ files, onMove }: Props) {
       <MoveFilesDialog 
         isOpen={isMoveOpen} 
         onOpenChange={setIsMoveOpen} 
-        fileIds={selectedIds}
-        onSuccess={() => setValue("selectedIds", [])}
+        fileIds={visibleIds}
+        onSuccess={() => setSelectedIds([])}
       />
     </div>
   );

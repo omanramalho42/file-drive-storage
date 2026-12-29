@@ -29,7 +29,7 @@ export function RenameFileDialog({
   file,
   trigger,
 }: {
-  file: Doc<"files"> & { url: string | null };
+  file: Pick<Doc<"files">, "_id" | "name">;
   trigger?: React.ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);

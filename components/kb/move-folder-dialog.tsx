@@ -1,65 +1,66 @@
-"use client";
+"use client"
 
-import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
-import { Doc, Id } from "@/convex/_generated/dataModel";
-import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useOrganization, useUser } from "@clerk/nextjs";
+import { useState } from "react"
+import { useMutation, useQuery } from "convex/react"
+import { api } from "@/convex/_generated/api"
+import type { Doc, Id } from "@/convex/_generated/dataModel"
+import { toast } from "sonner"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
-export function MoveFolderDialog({ folder, trigger }: { folder: Doc<"folders">; trigger?: React.ReactNode }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [targetId, setTargetId] = useState<string>("");
-  const moveFolder = useMutation(api.folders.moveFolder);
-  const { organization } = useOrganization()
-  const { user } = useUser()
-
-  const orgId = organization?.id ?? user?.id
-
-  // ✅ pegar folders do Convex
-  const folders = useQuery(
-    api.folders.getFolders,
-    orgId ? { orgId } : "skip"
-  ) ?? []
+export function MoveFolderDialog({ folder, onOpenChange }: { folder: Doc<"folders">; onOpenChange: (open: boolean) => void }) {
+  const [targetId, setTargetId] = useState(folder.parentId ?? "root")
+  const [moving, setMoving] = useState(false)
+  const moveFolder = useMutation(api.folders.moveFolder)
+  const folders = useQuery(api.folders.getFolders, { orgId: folder.orgId }) ?? []
+  const parents = new Map<string, string | undefined>(folders.map((item) => [item._id, item.parentId]))
+  const destinations = folders.filter((item) => {
+    const seen = new Set<string>()
+    let ancestor: string | undefined = item._id
+    while (ancestor && !seen.has(ancestor)) {
+      if (ancestor === folder._id) return false
+      seen.add(ancestor)
+      ancestor = parents.get(ancestor)
+    }
+    return !ancestor
+  })
 
   async function handleMove() {
-    await moveFolder({ 
-      folderId: folder.id, 
-      parentId: targetId === "root" ? undefined : (targetId as Id<"folders">) 
-    });
-    toast.success("Pasta movida!");
-    setIsOpen(false);
+    if (moving) return
+    setMoving(true)
+    try {
+      await moveFolder({
+        folderId: folder._id,
+        parentId: targetId === "root" ? undefined : targetId as Id<"folders">,
+      })
+      toast.success("Pasta movida.")
+      onOpenChange(false)
+    } catch {
+      toast.error("Não foi possível mover a pasta.")
+    } finally {
+      setMoving(false)
+    }
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+    <Dialog open onOpenChange={(next) => { if (!moving) onOpenChange(next) }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>
-          Mover pasta
-        </DialogTitle></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>Mover pasta</DialogTitle>
+          <DialogDescription>Escolha o destino de {folder.name}.</DialogDescription>
+        </DialogHeader>
         <Select value={targetId} onValueChange={setTargetId}>
-          <SelectTrigger>
-            <SelectValue placeholder="Selecione a pasta destino" />
-          </SelectTrigger>
+          <SelectTrigger aria-label="Pasta de destino"><SelectValue placeholder="Selecione a pasta de destino" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="root">Raiz (Nível principal)</SelectItem>
-            {folders
-              .filter(f => f._id !== folder._id) // Não pode mover para si mesma
-              .map((f, key) => (
-                <SelectItem key={key} value={f._id}>
-                  {f.name}
-                </SelectItem>
-            ))}
+            <SelectItem value="root">Raiz do Drive</SelectItem>
+            {destinations.map((item) => <SelectItem key={item._id} value={item._id}>{item.name}</SelectItem>)}
           </SelectContent>
         </Select>
         <DialogFooter>
-          <Button onClick={handleMove}>Mover</Button>
+          <Button disabled={moving || targetId === (folder.parentId ?? "root")} onClick={() => void handleMove()}>Mover</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
+  )
 }

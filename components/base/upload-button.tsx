@@ -38,7 +38,6 @@ const formSchema = z.object({
 
 export function UploadButton() {
   const organization = useOrganization()
-  console.log("organization:", organization)
   const user = useUser()
 
   const generateUploadUrl = useMutation(api.files.generateUploadUrl)
@@ -50,7 +49,6 @@ export function UploadButton() {
   if (organization.isLoaded && user.isLoaded) {
     orgId = organization.organization?.id ?? user.user?.id
   }
-  console.log(orgId, "org id")
 
   const {
     register,
