@@ -235,7 +235,7 @@
   .heroCopy { padding: 54px 0 8px; }
   .hero h1 { max-width: 570px; }
   .hero p { margin-block: 17px 21px; }
-  .scene { width: min(112%, 580px); margin: -5% auto 0; justify-self: center; }
+  .scene { width: min(100%, 580px); margin: -3% auto 0; justify-self: center; }
   .scrollLink { bottom: 16px; }
   .featureGrid, .workflowList { grid-template-columns: minmax(0, 1fr); }
   .closingInner { display: block; }
