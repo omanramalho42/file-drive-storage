@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { PasswordInput, VerificationInput } from "./access-inputs"
+import { AuthFeedback, authErrorMessage } from "./auth-errors"
 
 type ReverificationOptions = NonNullable<Parameters<typeof useReverification>[1]>
 export type VerificationRequest = Parameters<NonNullable<ReverificationOptions["onNeedsReverification"]>>[0]
@@ -25,7 +26,7 @@ export function AccountVerification({ request, onClose }: { request: Verificatio
   const [error, setError] = useState("")
 
   async function prepare(resource: SessionVerificationResource) {
-    if (!session) throw new Error("A sessão expirou. Entre novamente para continuar.")
+    if (!session) throw new AuthFeedback("A sessão expirou. Entre novamente para continuar.")
     if (resource.status === "complete") {
       request.complete()
       onClose()
@@ -43,7 +44,7 @@ export function AccountVerification({ request, onClose }: { request: Verificatio
     else if (!first && factors?.some((factor) => factor.strategy === "totp")) next = { kind: "totp", label: "Código do autenticador" }
     else if (phone) next = { kind: "phone_code", id: phone.phoneNumberId, label: `Código enviado para ${phone.safeIdentifier}` }
     else if (!first && factors?.some((factor) => factor.strategy === "backup_code")) next = { kind: "backup_code", label: "Código de recuperação" }
-    else throw new Error("Nenhum método compatível está disponível para confirmar esta sessão.")
+    else throw new AuthFeedback("Nenhum método compatível está disponível para confirmar esta sessão.")
 
     let prepared = resource
     if (next.kind === "email_code") {
@@ -65,7 +66,7 @@ export function AccountVerification({ request, onClose }: { request: Verificatio
     try {
       await action()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível confirmar a sessão.")
+      setError(authErrorMessage(err, "Não foi possível confirmar a sessão."))
     } finally {
       setBusy(false)
     }
@@ -87,9 +88,9 @@ export function AccountVerification({ request, onClose }: { request: Verificatio
           : !first && challenge.kind !== "email_code"
             ? await session.attemptSecondFactorVerification({ strategy: challenge.kind, code: value.trim() })
             : null
-      if (!result) throw new Error("Reinicie a verificação para tentar novamente.")
+      if (!result) throw new AuthFeedback("Reinicie a verificação para tentar novamente.")
       if (result.status === previousStatus && result.status !== "complete") {
-        throw new Error("A confirmação não foi concluída. Confira o valor informado.")
+        throw new AuthFeedback("A confirmação não foi concluída. Confira o valor informado.")
       }
       form.reset()
       await prepare(result)

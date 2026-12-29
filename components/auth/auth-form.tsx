@@ -12,16 +12,13 @@ import { useQuery } from "convex/react"
 import { api } from "@/convex/_generated/api"
 import { AccessShell } from "./access-shell"
 import { PasswordInput, VerificationInput } from "./access-inputs"
+import { authErrorMessage, AuthFeedback, checkAuth as check } from "./auth-errors"
 
 type Mode = "login" | "signup" | "reset"
 type Step = "email" | "code" | "password"
 type Method = "password" | "email" | "device" | "totp" | "sms" | "backup"
 
-function check(result: { error: { message?: string; longMessage?: string } | null }) {
-  if (result.error) throw new Error(result.error.longMessage || result.error.message || "Não foi possível continuar.")
-}
-
-export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; termsUrl?: string }) {
+export function AuthForm({ mode, termsUrl: externalTermsUrl, googleReturn = false }: { mode: Mode; termsUrl?: string; googleReturn?: boolean }) {
   const { signIn } = useSignIn()
   const { signUp } = useSignUp()
   const { isLoaded, isSignedIn } = useAuth()
@@ -36,6 +33,8 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
   const publishedTerms = useQuery(api.terms.published, signup ? {} : "skip")
   const termsUrl = publishedTerms ? `/termos?versao=${publishedTerms.version}` : externalTermsUrl
   const reset = mode === "reset"
+  const googleSignup = signup && googleReturn
+  const googleVerification = mode === "login" && googleReturn && step === "email"
 
   async function run(task: () => Promise<void>) {
     setBusy(true)
@@ -44,7 +43,7 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
     try {
       await task()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível continuar. Tente novamente.")
+      setError(authErrorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -72,14 +71,23 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
       const factors = signIn.supportedSecondFactors ?? []
       const factor = factors.find(({ strategy }) => strategy === "email_code" || strategy === "totp" || strategy === "phone_code" || strategy === "backup_code")
       const methods = { email_code: "device", totp: "totp", phone_code: "sms", backup_code: "backup" } as const
-      if (!factor) throw new Error("Este método de verificação não está disponível nesta tela.")
+      if (!factor) throw new AuthFeedback("O método de verificação da sua conta não está disponível nesta tela.")
       const next = methods[factor.strategy as keyof typeof methods]
       setMethod(next)
       setStep("code")
       await sendCode(next)
       return
     }
-    throw new Error("Não foi possível concluir a autenticação.")
+    throw new AuthFeedback("Não foi possível concluir a entrada. Volte ao login e tente novamente.")
+  }
+
+  async function finishSignUp() {
+    if (signUp.status !== "complete") throw new AuthFeedback("O cadastro ainda tem requisitos pendentes.")
+    check(await signUp.finalize({ navigate: ({ decorateUrl }) => {
+      const url = decorateUrl("/dashboard/files")
+      if (url.startsWith("http")) window.location.assign(url)
+      else router.replace(url)
+    } }))
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -91,12 +99,7 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
       if (step === "code") {
         if (signup) {
           check(await signUp.verifications.verifyEmailCode({ code }))
-          if (signUp.status !== "complete") throw new Error("O cadastro ainda tem requisitos pendentes.")
-          check(await signUp.finalize({ navigate: ({ decorateUrl }) => {
-            const url = decorateUrl("/dashboard/files")
-            if (url.startsWith("http")) window.location.assign(url)
-            else router.replace(url)
-          } }))
+          await finishSignUp()
           return
         }
         if (reset && method === "password") {
@@ -114,7 +117,14 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
         check(await signIn.resetPasswordEmailCode.submitPassword({ password, signOutOfOtherSessions: true }))
         await finishSignIn()
       } else if (signup) {
-        if (!termsUrl || data.get("terms") !== "on") throw new Error("Aceite os termos de serviço para continuar.")
+        if (!termsUrl || data.get("terms") !== "on") throw new AuthFeedback("Aceite os termos de serviço para continuar.")
+        if (googleSignup) {
+          if (!signIn.isTransferable) throw new AuthFeedback("A tentativa com Google expirou. Volte ao login e tente novamente.")
+          check(await signUp.create({ transfer: true, legalAccepted: true }))
+          if (signUp.status === "complete") await finishSignUp()
+          else await sendCode(method)
+          return
+        }
         check(await signUp.password({ emailAddress: email.trim(), password, legalAccepted: true }))
         await sendCode(method)
       } else if (reset || method === "email") {
@@ -136,6 +146,8 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
       : "Digite um dos seus códigos de recuperação."
     : step === "password" ? "Escolha a nova senha que você vai usar para entrar."
     : reset ? "Enviaremos um código para o e-mail da sua conta."
+    : googleSignup ? "Aceite os Termos de Serviço para concluir o cadastro com Google."
+    : googleVerification ? "Confirme a verificação adicional da sua conta."
     : signup ? "Crie seu espaço para organizar e compartilhar arquivos."
     : "Acesse seu espaço de arquivos."
   const progress = signup
@@ -147,9 +159,20 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
     <AccessShell title={isSignedIn ? "Sua conta já está conectada" : title} description={isSignedIn ? "Abra o Drive para acessar seus arquivos." : description} step={isSignedIn ? undefined : progress}>
         {isSignedIn ? (
           <Button asChild className="w-full"><Link href="/dashboard/files">Abrir meus arquivos</Link></Button>
+        ) : googleVerification ? (
+          <div className="space-y-3">
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <Button className="w-full" disabled={!isLoaded || busy} onClick={() => void run(finishSignIn)}>Continuar verificação</Button>
+            <a href="/entrar" className="text-sm underline">Voltar ao login</a>
+          </div>
         ) : (
           <form onSubmit={submit} className="space-y-4">
             {mode === "login" && step === "email" && (
+              <>
+              <Button type="button" variant="outline" className="h-11 w-full" disabled={busy || !isLoaded}
+                onClick={() => void run(async () => {
+                  check(await signIn.sso({ strategy: "oauth_google", redirectCallbackUrl: "/entrar/google", redirectUrl: "/entrar?google=1" }))
+                })}>Continuar com Google</Button>
               <div className="grid grid-cols-2 gap-1 rounded-xl border bg-muted p-1" role="group" aria-label="Método de entrada">
                 {([{ value: "password", label: "Senha", icon: KeyRound }, { value: "email", label: "Código por e-mail", icon: Mail }] as const)
                   .map(({ value, label, icon: Icon }) => (
@@ -158,14 +181,15 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
                       onClick={() => { setError(""); setMethod(value) }}><Icon aria-hidden="true" />{label}</Button>
                   ))}
               </div>
+              </>
             )}
-            {step === "email" && (
+            {step === "email" && !googleSignup && (
               <div className="space-y-2">
                 <Label htmlFor="email">E-mail</Label>
                 <Input id="email" type="email" autoComplete="email" className="h-11" placeholder="voce@exemplo.com" required value={email} onChange={(event) => setEmail(event.target.value)} />
               </div>
             )}
-            {(step === "password" || (step === "email" && !reset && method === "password")) && (
+            {(step === "password" || (step === "email" && !reset && !googleSignup && method === "password")) && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <Label htmlFor="password">{step === "password" ? "Nova senha" : "Senha"}</Label>
@@ -205,6 +229,7 @@ export function AuthForm({ mode, termsUrl: externalTermsUrl }: { mode: Mode; ter
           {mode !== "login" && <Link className="underline underline-offset-4" href="/entrar">Voltar ao login</Link>}
           {mode === "login" && step !== "email" && <button type="button" className="underline underline-offset-4" disabled={busy} onClick={() => void run(async () => {
             await signIn.reset()
+            if (googleReturn) router.replace("/entrar")
             setStep("email")
             setMethod("password")
           })}>Voltar ao login</button>}

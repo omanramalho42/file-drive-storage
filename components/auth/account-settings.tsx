@@ -18,6 +18,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { PasswordInput } from "./access-inputs"
 import { AccountVerification, type VerificationRequest } from "./account-verification"
 import { SettingsSectionBoundary } from "./settings-section-boundary"
+import { authErrorMessage } from "./auth-errors"
 
 export function AccountSettings() {
   const { user, isLoaded } = useUser()
@@ -48,7 +49,7 @@ export function AccountSettings() {
       if (image instanceof File && image.size) await user.setProfileImage({ file: image })
       toast.success("Perfil atualizado.")
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível atualizar o perfil.")
+      toast.error(authErrorMessage(err, "Não foi possível atualizar o perfil."))
     } finally {
       setBusy("")
     }
@@ -66,7 +67,7 @@ export function AccountSettings() {
       toast.success("Senha atualizada.")
     } catch (err) {
       if (!isReverificationCancelledError(err)) {
-        toast.error(err instanceof Error ? err.message : "Não foi possível atualizar a senha.")
+        toast.error(authErrorMessage(err, "Não foi possível atualizar a senha."))
       }
     } finally {
       setBusy("")
